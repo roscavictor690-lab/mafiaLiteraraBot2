@@ -1,401 +1,447 @@
+'use strict';
 const TelegramBot = require('node-telegram-bot-api');
 
 const TOKEN = process.env.BOT_TOKEN || 'PUNE_TOKEN_AICI';
+const BOT_USERNAME = 'MafiaLiterara_bot';
+const BOT_LINK = `https://t.me/${BOT_USERNAME}`;
+
 const bot = new TelegramBot(TOKEN, { polling: true });
 
 // ===== CONSTANTE =====
-const NIGHT_DURATION = 150000; // 2:30 minute
-const VOTE_PHASE2_DURATION = 150000; // 2:30 minute aparare avocat
-const LAST_WORD_DURATION = 60000; // 1 minut ultimul cuvant
+const NIGHT_DURATION   = 150_000; // 2:30
+const DEFENSE_DURATION = 150_000; // 2:30
+const LAST_WORD_DUR    =  60_000; // 1 min
 
-const ROLES = {
-  CRITIC:    'critic',
-  AVOCAT:    'avocat',
-  DOCTOR:    'doctor',
-  FISC:      'fisc',
-  DON:       'don',
-  SEBASTIAN: 'sebastian',
-  MAFIOT:    'mafiot',
-  BOSCHETAR: 'boschetar',
-  EXECUTOR:  'executor',
-  LOCUITOR:  'locuitor',
+// ===== ROLURI =====
+const R = {
+  CRITIC:'critic', AVOCAT:'avocat', DOCTOR:'doctor', FISC:'fisc',
+  DON:'don', SEBASTIAN:'sebastian', MAFIOT:'mafiot',
+  BOSCHETAR:'boschetar', EXECUTOR:'executor', LOCUITOR:'locuitor',
 };
 
-const ROLE_INFO = {
-  critic:    { name: 'Criticul LL',       short: 'Critic LL',    icon: '📝', team: null },
-  avocat:    { name: 'Avocatul LL',        short: 'Avocat LL',    icon: '⚖️',  team: null },
-  doctor:    { name: 'Doctorul LL',        short: 'Doctor LL',    icon: '💊',  team: null },
-  fisc:      { name: 'Fiscul LL',          short: 'Fisc LL',      icon: '🏛',  team: null },
-  don:       { name: 'Don Salieri',        short: 'Don',          icon: '🎩',  team: 'mafia' },
-  sebastian: { name: 'Sebastian',          short: 'Sebastian',    icon: '🃏',  team: 'mafia' },
-  mafiot:    { name: 'Mafiotul Literar',   short: 'Mafiot LL',    icon: '🔫',  team: 'mafia' },
-  boschetar: { name: 'Boschetarul LL',     short: 'Boschetar LL', icon: '📚',  team: null },
-  executor:  { name: 'Executorul LL',      short: 'Executor LL',  icon: '⚔️',  team: null },
-  locuitor:  { name: 'Locuitor Lit-Pașnic',short: 'Locuitor LP',  icon: '🏡',  team: null },
+const RI = {
+  critic:    { name:'Criticul LL',        short:'Critic LL',     icon:'📝', mafia:false },
+  avocat:    { name:'Avocatul LL',         short:'Avocat LL',     icon:'⚖️',  mafia:false },
+  doctor:    { name:'Doctorul LL',         short:'Doctor LL',     icon:'💊',  mafia:false },
+  fisc:      { name:'Fiscul LL',           short:'Fisc LL',       icon:'🏛️',  mafia:false },
+  don:       { name:'Don Salieri',         short:'Don',           icon:'🎩',  mafia:true  },
+  sebastian: { name:'Sebastian',           short:'Sebastian',     icon:'🃏',  mafia:true  },
+  mafiot:    { name:'Mafiotul Literar',    short:'Mafiot LL',     icon:'🔫',  mafia:true  },
+  boschetar: { name:'Boschetarul LL',      short:'Boschetar LL',  icon:'📚',  mafia:false },
+  executor:  { name:'Executorul LL',       short:'Executor LL',   icon:'⚔️',  mafia:false },
+  locuitor:  { name:'Locuitor Lit-Pașnic', short:'Locuitor LP',   icon:'🏡',  mafia:false },
 };
 
-const ROLE_DESC = {
-  critic:    'Noaptea trimiți o întrebare DA/NU unui jucător. Doar tu vezi dacă a răspuns corect sau greșit.',
-  avocat:    'Nu poți fi votat sau eliminat. La judecată, primul avocat care apasă "Apăr" câștigă cuvântul. Câștigă avocatul cu cel mai mare rating.',
-  doctor:    'Noaptea salvezi un jucător de la moarte. Dacă Criticul vine la cel salvat, răspunsul devine automat corect.',
+const DESC = {
+  critic:    'Noaptea trimiți o întrebare unui jucător și aștepți răspunsul lui — tu analizezi singur dacă e corect sau greșit. Doar tu știi.',
+  avocat:    'Nu poți fi votat sau eliminat. La judecată primul avocat care apasă câștigă cuvântul (2:30 min). Rating-ul tău crește cu fiecare apărare reușită.',
+  doctor:    'Noaptea salvezi un jucător de la moarte. Dacă Criticul vine la cel salvat, acesta are protecție.',
   fisc:      'Noaptea blochezi un jucător — nu poate acționa sau vorbi în noaptea și ziua respectivă.',
-  don:       'Liderul mafiei. Boschetarul te vede pe tine în locul mafiotului care a ucis.',
-  sebastian: 'Poți proteja un mafiot de Critic SAU sabota un cetățean (răspuns greșit automat dacă vine Criticul).',
-  mafiot:    'Votezi cu mafia noaptea pentru a elimina un jucător. Rămâi ascuns!',
+  don:       'Liderul mafiei. Boschetarul te vede pe TINE în loc de adevăratul ucigaș.',
+  sebastian: 'Poți merge la un cetățean noaptea — dacă Criticul vine la el, Criticul vede că nu a primit răspuns. Sau protejezi un mafiot.',
+  mafiot:    'Votezi cu mafia noaptea pentru a elimina un jucător. Chatul mafiei e privat.',
   boschetar: 'Noaptea vizitezi pe cineva. Dacă mafia ucide acea persoană, afli că Don Salieri a fost acolo.',
-  executor:  'Poți trimite o cerere de eliminare oricând în cursul nopții. Dacă Criticul SAU Moderatorul acceptă, persoana e eliminată.',
+  executor:  'Poți trimite o cerere de eliminare oricând în cursul nopții (o singură dată). Dacă Criticul SAU Moderatorul acceptă, persoana e eliminată.',
   locuitor:  'Participi la discuții și votezi ziua. Ajută la identificarea mafiei!',
 };
 
-const MAFIA_ROLES = [ROLES.DON, ROLES.SEBASTIAN, ROLES.MAFIOT];
-const isMafia = r => MAFIA_ROLES.includes(r);
+const isMafia = r => RI[r]?.mafia === true;
 
-// ===== STARE GLOBALA =====
-// games: Map<groupId, GameState>
+// ===== STARE =====
+// games: groupId -> GameState
 const games = new Map();
-// playerGame: Map<userId, groupId> — pentru a sti in ce joc e fiecare user
-const playerGame = new Map();
+// userGroup: userId -> groupId
+const userGroup = new Map();
 
-function createGame(groupId, moderatorId, moderatorName) {
+function newGame(groupId) {
   return {
     groupId,
-    moderatorId,
-    moderatorName,
-    phase: 'lobby',       // lobby | night | day | judecata | ended
-    players: new Map(),   // userId -> PlayerState
+    moderatorId: null,
+    phase: 'lobby',          // lobby | night | day | judecata | ended
+    players: new Map(),      // userId -> player
     dayNumber: 0,
-    // Night state
+    // Night
     nightTimer: null,
     nightDone: new Set(),
-    nightActions: new Map(),
-    criticQuestion: null,
-    criticAnswered: false,
-    executorRequest: null,
+    nightKillVotes: new Map(),  // mafiaUserId -> targetId
+    doctorSave: null,
+    fiscTarget: null,
+    criticQ: null,           // { fromId, toId, question }
+    executorReq: null,       // { fromId, targetId, argument }
     executorAccepted: false,
-    boschetarVisit: null,
-    fiscTargetId: null,
-    // Day state
-    votes: new Map(),          // userId -> targetId | 'skip'
-    judgeVotes: new Map(),     // userId -> 'like' | 'dislike'
+    boschetarVisit: null,    // { fromId, targetId }
+    tempTarget: new Map(),   // userId -> targetId (before confirm)
+    // Day
+    votes: new Map(),
+    mutedToday: new Set(),
+    // Judecata
+    defendId: null,
     advocateId: null,
-    advocateRating: new Map(), // userId -> number
-    advocateBlocked: new Map(),// userId -> roundsBlocked
-    defendingId: null,
+    advocateRatings: new Map(),
+    advocateBlocked: new Map(),
+    judgeVotes: new Map(),
     judgeTimer: null,
-    mutedThisDay: new Set(),
-    // Critic tracking
-    criticColors: new Map(),   // targetId -> 'green' | 'red'
-    // Inline message ids for cleanup
-    voteMessageIds: new Map(), // userId -> messageId
-    nightActionMsgIds: new Map(),
+    lastWordId: null,
+    lastWordTimer: null,
+    // Critic colors (private to critic)
+    criticResults: new Map(), // targetId -> 'correct'|'wrong'
+    // Message IDs to delete later
+    phaseNotifMsgs: [],      // [{chatId, messageId}] to delete at phase end
   };
 }
 
-function createPlayer(userId, username, firstName) {
+function newPlayer(userId, firstName, username) {
   return {
     userId,
-    username,
-    firstName,
-    name: firstName || username || `User${userId}`,
+    name: firstName || username || `${userId}`,
     role: null,
     alive: true,
-    isAvocat: false,
   };
 }
 
-// ===== HELPERS =====
-function shuffle(arr) {
-  for (let i = arr.length - 1; i > 0; i--) {
+// ===== UTILS =====
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+    [a[i], a[j]] = [a[j], a[i]];
   }
-  return arr;
+  return a;
 }
 
 function assignRoles(n) {
   const roles = [];
   const mafiaTotal = Math.floor((n - 2) / 3);
-  roles.push(ROLES.DON, ROLES.SEBASTIAN);
-  for (let i = 2; i < mafiaTotal; i++) roles.push(ROLES.MAFIOT);
-  roles.push(ROLES.CRITIC, ROLES.AVOCAT, ROLES.AVOCAT, ROLES.DOCTOR, ROLES.FISC, ROLES.BOSCHETAR, ROLES.EXECUTOR);
-  while (roles.length < n) roles.push(ROLES.LOCUITOR);
+  roles.push(R.DON, R.SEBASTIAN);
+  for (let i = 2; i < mafiaTotal; i++) roles.push(R.MAFIOT);
+  roles.push(R.CRITIC, R.AVOCAT, R.AVOCAT, R.DOCTOR, R.FISC, R.BOSCHETAR, R.EXECUTOR);
+  while (roles.length < n) roles.push(R.LOCUITOR);
   while (roles.length > n) {
-    const idx = roles.lastIndexOf(ROLES.LOCUITOR);
+    const idx = roles.lastIndexOf(R.LOCUITOR);
     if (idx !== -1) roles.splice(idx, 1); else roles.pop();
   }
   return shuffle(roles);
 }
 
-function getAlivePlayers(game) {
-  return Array.from(game.players.values()).filter(p => p.alive);
+function alivePlayers(game) {
+  return [...game.players.values()].filter(p => p.alive);
 }
 
-function getAliveNonAvocat(game) {
-  return getAlivePlayers(game).filter(p => p.role !== ROLES.AVOCAT);
+function aliveNonAvocat(game) {
+  return alivePlayers(game).filter(p => p.role !== R.AVOCAT);
 }
 
-function getMafiaTeam(game) {
-  return Array.from(game.players.values()).filter(p => isMafia(p.role));
+function mafiaPlayers(game) {
+  return [...game.players.values()].filter(p => isMafia(p.role));
 }
 
 function checkWin(game) {
-  const alive = getAlivePlayers(game);
-  const aliveMafia = alive.filter(p => isMafia(p.role));
-  const aliveGood = alive.filter(p => !isMafia(p.role) && p.role !== ROLES.AVOCAT);
-  if (aliveMafia.length === 0) return 'citizens';
-  if (aliveMafia.length >= aliveGood.length) return 'mafia';
+  const alive = alivePlayers(game);
+  const maf = alive.filter(p => isMafia(p.role));
+  const good = alive.filter(p => !isMafia(p.role) && p.role !== R.AVOCAT);
+  if (maf.length === 0) return 'citizens';
+  if (maf.length >= good.length) return 'mafia';
   return null;
 }
 
-function pName(player) {
-  return player.name;
+function playerListMsg(game, header) {
+  const alive = alivePlayers(game);
+  const dead = [...game.players.values()].filter(p => !p.alive);
+
+  const roleCounts = {};
+  alive.forEach(p => {
+    const rs = RI[p.role]?.short || p.role;
+    roleCounts[rs] = (roleCounts[rs] || 0) + 1;
+  });
+
+  let msg = `${header}\n`;
+  msg += `─────────────────────\n`;
+  msg += `👥 <b>Jucători rămași (${alive.length}):</b>\n`;
+  alive.forEach((p, i) => {
+    const avTag = p.role === R.AVOCAT ? ' ⚖️' : '';
+    msg += `  ${i + 1}. ${p.name}${avTag}\n`;
+  });
+  if (dead.length > 0) {
+    msg += `\n💀 <b>Eliminați:</b>\n`;
+    dead.forEach(p => { msg += `  • ${p.name} — ${RI[p.role]?.short}\n`; });
+  }
+  msg += `\n🎭 <b>Roluri rămase:</b>\n`;
+  Object.entries(roleCounts).forEach(([r, c]) => {
+    msg += `  • ${r}${c > 1 ? ` ×${c}` : ''}\n`;
+  });
+  msg += `─────────────────────`;
+  return msg;
 }
 
-function roleStr(role) {
-  const r = ROLE_INFO[role];
-  return r ? `${r.icon} ${r.short}` : role;
-}
-
-async function sendPrivate(userId, text, extra = {}) {
+// ===== SEND HELPERS =====
+async function pm(userId, text, extra = {}) {
   try {
     return await bot.sendMessage(userId, text, { parse_mode: 'HTML', ...extra });
-  } catch (e) {
-    console.error(`Failed to send private to ${userId}:`, e.message);
+  } catch(e) {
+    console.error(`PM to ${userId} failed:`, e.message);
+    return null;
   }
 }
 
-async function sendGroup(groupId, text, extra = {}) {
+async function gm(groupId, text, extra = {}) {
   try {
     return await bot.sendMessage(groupId, text, { parse_mode: 'HTML', ...extra });
-  } catch (e) {
-    console.error(`Failed to send to group ${groupId}:`, e.message);
+  } catch(e) {
+    console.error(`Group msg failed:`, e.message);
+    return null;
   }
 }
 
-async function editMsg(chatId, messageId, text, extra = {}) {
-  try {
-    await bot.editMessageText(text, { chat_id: chatId, message_id: messageId, parse_mode: 'HTML', ...extra });
-  } catch (e) { /* ignore */ }
+async function deleteMsg(chatId, messageId) {
+  try { await bot.deleteMessage(chatId, messageId); } catch(e) {}
 }
 
-async function mutePlayer(groupId, userId) {
+async function editInline(chatId, msgId, text, keyboard) {
   try {
-    await bot.restrictChatMember(groupId, userId, {
-      permissions: {
-        can_send_messages: false,
-        can_send_media_messages: false,
-        can_send_other_messages: false,
-        can_add_web_page_previews: false,
-      }
+    await bot.editMessageText(text, {
+      chat_id: chatId, message_id: msgId,
+      parse_mode: 'HTML',
+      reply_markup: keyboard ? { inline_keyboard: keyboard } : undefined,
     });
-  } catch (e) { console.error(`Mute failed for ${userId}:`, e.message); }
+  } catch(e) {}
 }
 
-async function unmutePlayer(groupId, userId) {
+// Trimite mesaj cu link la bot si salveaza ID-ul pentru stergere
+async function sendPhaseNotif(game, userId, text, keyboard) {
+  const linkBtn = [{ text: `💬 Deschide chat cu botul`, url: BOT_LINK }];
+  const kb = keyboard ? [...keyboard, [linkBtn[0]]] : [[linkBtn[0]]];
+  const m = await pm(userId, text, { reply_markup: { inline_keyboard: kb } });
+  if (m) game.phaseNotifMsgs.push({ chatId: userId, messageId: m.message_id });
+  return m;
+}
+
+async function deletePhaseNotifs(game) {
+  for (const { chatId, messageId } of game.phaseNotifMsgs) {
+    await deleteMsg(chatId, messageId);
+  }
+  game.phaseNotifMsgs = [];
+}
+
+// ===== MUTE/UNMUTE =====
+async function muteUser(groupId, userId) {
   try {
     await bot.restrictChatMember(groupId, userId, {
-      permissions: {
-        can_send_messages: true,
-        can_send_media_messages: true,
-        can_send_other_messages: true,
-        can_add_web_page_previews: true,
-      }
+      permissions: { can_send_messages: false, can_send_media_messages: false,
+        can_send_polls: false, can_send_other_messages: false }
     });
-  } catch (e) { console.error(`Unmute failed for ${userId}:`, e.message); }
+  } catch(e) { console.error('Mute failed:', e.message); }
+}
+
+async function unmuteUser(groupId, userId) {
+  try {
+    await bot.restrictChatMember(groupId, userId, {
+      permissions: { can_send_messages: true, can_send_media_messages: true,
+        can_send_polls: true, can_send_other_messages: true }
+    });
+  } catch(e) { console.error('Unmute failed:', e.message); }
 }
 
 async function muteAll(game) {
-  for (const player of game.players.values()) {
-    if (player.userId !== game.moderatorId) {
-      await mutePlayer(game.groupId, player.userId);
-    }
+  for (const p of game.players.values()) {
+    if (p.userId !== game.moderatorId) await muteUser(game.groupId, p.userId);
   }
 }
 
 async function unmuteAll(game) {
-  for (const player of game.players.values()) {
-    await unmutePlayer(game.groupId, player.userId);
+  for (const p of game.players.values()) {
+    await unmuteUser(game.groupId, p.userId);
   }
 }
 
-// ===== PLAYER LIST MESSAGE =====
-function buildPlayerListMsg(game, title) {
-  const alive = getAlivePlayers(game);
-  const aliveRoles = {};
-  alive.forEach(p => {
-    if (p.role) aliveRoles[p.role] = (aliveRoles[p.role] || 0) + 1;
-  });
+// ===== COMENZI GRUP =====
 
-  let msg = `${title}\n\n`;
-  msg += `👥 <b>Jucători rămași (${alive.length}):</b>\n`;
-  alive.forEach((p, i) => {
-    const avocat = p.role === ROLES.AVOCAT ? ' ⚖️' : '';
-    msg += `${i + 1}. ${pName(p)}${avocat}\n`;
-  });
-
-  msg += `\n🎭 <b>Roluri rămase:</b>\n`;
-  const roleCounts = {};
-  alive.forEach(p => {
-    if (p.role) {
-      const key = ROLE_INFO[p.role]?.short || p.role;
-      roleCounts[key] = (roleCounts[key] || 0) + 1;
-    }
-  });
-  Object.entries(roleCounts).forEach(([role, count]) => {
-    msg += `• ${role}${count > 1 ? ` x${count}` : ''}\n`;
-  });
-
-  return msg;
-}
-
-// ===== COMENZI =====
-
-// /start in privat — inregistrare
-bot.onText(/\/start/, async (msg) => {
-  const userId = msg.from.id;
-  const chatType = msg.chat.type;
-
-  if (chatType === 'private') {
-    await sendPrivate(userId,
-      `🎭 <b>Bun venit la Mafia Literară!</b>\n\n` +
-      `Pentru a participa la joc:\n` +
-      `1. Adaugă-mă în grupul clasei\n` +
-      `2. Scrie <b>/join</b> în grup pentru a te înregistra\n` +
-      `3. Moderatorul scrie <b>/startgame</b> când toți sunt gata\n\n` +
-      `⚠️ Asigură-te că ai pornit conversația cu mine (ai apăsat /start) altfel nu îți pot trimite mesaje private!`
-    );
-  }
-});
-
-// /join in grup — inscrierea la joc
-bot.onText(/\/join/, async (msg) => {
-  const userId = msg.from.id;
+// /startgame — prima data creeaza lobby, a doua oara porneste jocul
+bot.onText(/^\/startgame(@\S+)?$/, async (msg) => {
+  if (msg.chat.type === 'private') return;
   const groupId = msg.chat.id;
-  const chatType = msg.chat.type;
-
-  if (chatType === 'private') {
-    await sendPrivate(userId, '⚠️ Scrie /join în grupul clasei, nu în privat!');
-    return;
-  }
+  const userId = msg.from.id;
+  const firstName = msg.from.first_name || msg.from.username || `${userId}`;
 
   let game = games.get(groupId);
 
-  // Daca nu exista joc, primul care joina devine moderator
+  // Prima oara — creeaza lobby
   if (!game) {
-    game = createGame(groupId, userId, msg.from.first_name);
+    game = newGame(groupId);
+    game.moderatorId = userId;
     games.set(groupId, game);
-    await sendGroup(groupId,
-      `🎭 <b>Mafia Literară</b> a fost creată!\n\n` +
-      `👑 Moderator: <b>${msg.from.first_name}</b>\n\n` +
-      `Scrieți <b>/join</b> pentru a vă înregistra.\n` +
-      `Minim 13 jucători. Moderatorul scrie <b>/startgame</b> când toți sunt gata.`
-    );
-  }
 
-  if (game.phase !== 'lobby') {
-    await sendGroup(groupId, `⚠️ ${msg.from.first_name}, jocul a început deja!`);
+    // Moderatorul e automat in joc
+    const modPlayer = newPlayer(userId, firstName, msg.from.username);
+    game.players.set(userId, modPlayer);
+    userGroup.set(userId, groupId);
+
+    await gm(groupId,
+      `╔══════════════════════╗\n` +
+      `║   🎭 MAFIA LITERARĂ   ║\n` +
+      `╚══════════════════════╝\n\n` +
+      `👑 Moderator: <b>${firstName}</b>\n` +
+      `─────────────────────\n` +
+      `📌 Scrieți <b>/join</b> pentru a vă alătura.\n` +
+      `📬 Porniți conversația cu botul: <a href="${BOT_LINK}">@${BOT_USERNAME}</a>\n\n` +
+      `👥 Jucători: <b>1</b> / minim <b>13</b>\n\n` +
+      `✅ Moderatorul scrie <b>/startgame</b> din nou când toți sunt gata.`
+    );
     return;
   }
 
-  if (game.players.has(userId)) {
-    await sendGroup(groupId, `ℹ️ ${msg.from.first_name}, ești deja înregistrat!`);
-    return;
-  }
-
-  const player = createPlayer(userId, msg.from.username, msg.from.first_name);
-  game.players.set(userId, player);
-  playerGame.set(userId, groupId);
-
-  // Verifica daca userul a pornit conversatia cu botul
-  try {
-    await bot.sendMessage(userId,
-      `✅ Te-ai înregistrat la <b>Mafia Literară</b>!\n\n` +
-      `Vei primi rolul tău privat când jocul va începe.\n` +
-      `ID tău a fost salvat — nu vei fi adăugat de două ori.`,
-      { parse_mode: 'HTML' }
-    );
-    await sendGroup(groupId,
-      `✅ <b>${player.name}</b> s-a alăturat jocului! (${game.players.size} jucători)`
-    );
-  } catch (e) {
-    game.players.delete(userId);
-    playerGame.delete(userId);
-    await sendGroup(groupId,
-      `❌ <b>${msg.from.first_name}</b>, nu am putut să îți trimit mesaj privat!\n` +
-      `Apasă pe @${(await bot.getMe()).username} și pornește conversația cu /start, apoi încearcă din nou /join.`
-    );
-  }
-});
-
-// /players — lista jucatorilor
-bot.onText(/\/players/, async (msg) => {
-  const groupId = msg.chat.id;
-  const game = games.get(groupId);
-  if (!game) return;
-
-  const list = Array.from(game.players.values())
-    .map((p, i) => `${i + 1}. ${p.name}`)
-    .join('\n');
-  await sendGroup(groupId,
-    `👥 <b>Jucători înregistrați (${game.players.size}):</b>\n\n${list}\n\n` +
-    `${game.players.size < 13 ? `⚠️ Mai sunt necesari ${13 - game.players.size} jucători.` : '✅ Gata de start!'}`
-  );
-});
-
-// /startgame — pornire joc (doar moderator)
-bot.onText(/\/startgame/, async (msg) => {
-  const userId = msg.from.id;
-  const groupId = msg.chat.id;
-  const game = games.get(groupId);
-
-  if (!game) {
-    await sendGroup(groupId, '⚠️ Nu există joc creat. Scrie /join pentru a crea unul.');
-    return;
-  }
+  // A doua oara — porneste jocul
   if (userId !== game.moderatorId) {
-    await sendGroup(groupId, '⚠️ Doar moderatorul poate porni jocul!');
+    await gm(groupId, '⚠️ Doar moderatorul poate porni jocul!');
     return;
   }
   if (game.phase !== 'lobby') {
-    await sendGroup(groupId, '⚠️ Jocul a început deja!');
+    await gm(groupId, '⚠️ Jocul a început deja!');
     return;
   }
   if (game.players.size < 13) {
-    await sendGroup(groupId, `⚠️ Minim 13 jucători! Acum: ${game.players.size}`);
+    await gm(groupId, `⚠️ Minim 13 jucători! Acum: ${game.players.size}`);
     return;
   }
 
   await startGame(game);
 });
 
-// /endnight — moderator termina noaptea fortat
-bot.onText(/\/endnight/, async (msg) => {
+// /join — intrare in lobby
+bot.onText(/^\/join(@\S+)?$/, async (msg) => {
+  if (msg.chat.type === 'private') {
+    await pm(msg.from.id, `⚠️ Scrie /join în grupul clasei, nu în privat!\n\nLink bot: ${BOT_LINK}`);
+    return;
+  }
+  const groupId = msg.chat.id;
   const userId = msg.from.id;
+  const firstName = msg.from.first_name || msg.from.username || `${userId}`;
+
+  const game = games.get(groupId);
+  if (!game) {
+    await gm(groupId, '⚠️ Nu există lobby. Moderatorul scrie /startgame pentru a crea unul.');
+    return;
+  }
+  if (game.phase !== 'lobby') {
+    await gm(groupId, `⚠️ Jocul a început deja, ${firstName}!`);
+    return;
+  }
+  if (game.players.has(userId)) {
+    await gm(groupId, `ℹ️ ${firstName}, ești deja în joc!`);
+    return;
+  }
+
+  // Verifica ca userul a pornit conversatia cu botul
+  const testMsg = await pm(userId,
+    `✅ <b>Te-ai alăturat jocului Mafia Literară!</b>\n\n` +
+    `Vei primi rolul tău privat când jocul va începe.\n` +
+    `ID-ul tău a fost salvat — nu vei fi adăugat de două ori.`
+  );
+
+  if (!testMsg) {
+    await gm(groupId,
+      `❌ <b>${firstName}</b>, nu am putut să îți trimit mesaj privat!\n` +
+      `Pornește conversația cu botul: ${BOT_LINK}\n` +
+      `Apoi scrie /join din nou.`
+    );
+    return;
+  }
+
+  const player = newPlayer(userId, firstName, msg.from.username);
+  game.players.set(userId, player);
+  userGroup.set(userId, groupId);
+
+  await gm(groupId, `✅ <b>${firstName}</b> s-a alăturat! (${game.players.size}/13+)`);
+});
+
+// /players — lista
+bot.onText(/^\/players(@\S+)?$/, async (msg) => {
+  if (msg.chat.type === 'private') return;
+  const game = games.get(msg.chat.id);
+  if (!game) return;
+  const list = [...game.players.values()].map((p, i) => `${i + 1}. ${p.name}`).join('\n');
+  await gm(msg.chat.id,
+    `👥 <b>Jucători (${game.players.size}):</b>\n\n${list}\n\n` +
+    (game.players.size < 13 ? `⚠️ Mai trebuie ${13 - game.players.size} jucători.` : '✅ Gata de start!')
+  );
+});
+
+// /stop — anuleaza jocul
+bot.onText(/^\/stop(@\S+)?$/, async (msg) => {
+  if (msg.chat.type === 'private') return;
   const groupId = msg.chat.id;
   const game = games.get(groupId);
-  if (!game || userId !== game.moderatorId || game.phase !== 'night') return;
+  if (!game) { await gm(groupId, '⚠️ Nu există joc activ.'); return; }
+  if (msg.from.id !== game.moderatorId) { await gm(groupId, '⚠️ Doar moderatorul poate opri jocul!'); return; }
+
+  clearTimeout(game.nightTimer);
+  clearTimeout(game.judgeTimer);
+  clearTimeout(game.lastWordTimer);
+  await unmuteAll(game);
+  await deletePhaseNotifs(game);
+  game.players.forEach(p => userGroup.delete(p.userId));
+  games.delete(groupId);
+  await gm(groupId, '🛑 Jocul a fost anulat.');
+});
+
+// /skip — skip actiunea nocturnă proprie
+bot.onText(/^\/skip(@\S+)?$/, async (msg) => {
+  if (msg.chat.type === 'private') return;
+  const groupId = msg.chat.id;
+  const game = games.get(groupId);
+  if (!game || game.phase !== 'night') return;
+  const player = game.players.get(msg.from.id);
+  if (!player || !player.alive) return;
+  if (game.nightDone.has(msg.from.id)) return;
+
+  game.nightDone.add(msg.from.id);
+  game.tempTarget.delete(msg.from.id);
+  await pm(msg.from.id, '⏭ Ai dat skip la acțiunea nocturnă.');
+  await checkNightDone(game);
+});
+
+// /endnight — forteaza sfarsitul noptii
+bot.onText(/^\/endnight(@\S+)?$/, async (msg) => {
+  if (msg.chat.type === 'private') return;
+  const groupId = msg.chat.id;
+  const game = games.get(groupId);
+  if (!game || msg.from.id !== game.moderatorId || game.phase !== 'night') return;
   clearTimeout(game.nightTimer);
   await resolveNight(game);
 });
 
-// /resetgame — moderator reseteaza jocul
-bot.onText(/\/resetgame/, async (msg) => {
-  const userId = msg.from.id;
+// /endvote — forteaza sfarsitul votului
+bot.onText(/^\/endvote(@\S+)?$/, async (msg) => {
+  if (msg.chat.type === 'private') return;
   const groupId = msg.chat.id;
   const game = games.get(groupId);
-  if (!game || userId !== game.moderatorId) return;
+  if (!game || msg.from.id !== game.moderatorId) return;
+  if (game.phase === 'day') await resolveVote1(game);
+  else if (game.phase === 'judecata') await resolveJudge(game);
+});
 
-  clearTimeout(game.nightTimer);
+// /endjudge — termina apararea
+bot.onText(/^\/endjudge(@\S+)?$/, async (msg) => {
+  if (msg.chat.type === 'private') return;
+  const groupId = msg.chat.id;
+  const game = games.get(groupId);
+  if (!game || msg.from.id !== game.moderatorId || game.phase !== 'judecata') return;
   clearTimeout(game.judgeTimer);
+  await startJudgeVote(game);
+});
 
-  // Unmute all
-  await unmuteAll(game);
-
-  // Clear player -> game mapping
-  game.players.forEach((p) => playerGame.delete(p.userId));
-  games.delete(groupId);
-
-  await sendGroup(groupId, '🔄 Jocul a fost resetat. Scrieți /join pentru a începe un joc nou.');
+// /start in privat
+bot.onText(/^\/start$/, async (msg) => {
+  if (msg.chat.type !== 'private') return;
+  await pm(msg.from.id,
+    `🎭 <b>Bun venit la Mafia Literară!</b>\n\n` +
+    `Pentru a juca:\n` +
+    `1. Adaugă botul în grupul clasei\n` +
+    `2. Moderatorul scrie <b>/startgame</b> în grup (creează lobby)\n` +
+    `3. Toți scriu <b>/join</b> în grup\n` +
+    `4. Moderatorul scrie <b>/startgame</b> din nou pentru a porni\n\n` +
+    `⚠️ Trebuie să pornești conversația cu botul (ai făcut-o deja ✅) ca să primești mesaje!`
+  );
 });
 
 // ===== START GAME =====
@@ -403,379 +449,348 @@ async function startGame(game) {
   game.phase = 'night';
   game.dayNumber = 1;
 
-  const players = Array.from(game.players.values());
+  const players = [...game.players.values()];
   const roles = assignRoles(players.length);
-  players.forEach((player, i) => {
-    player.role = roles[i];
-    player.alive = true;
-    player.isAvocat = roles[i] === ROLES.AVOCAT;
-  });
+  players.forEach((p, i) => { p.role = roles[i]; p.alive = true; });
 
-  await sendGroup(game.groupId,
-    `🎭 <b>Mafia Literară a început!</b>\n\n` +
-    `Fiecare jucător va primi rolul său în mesaj privat.\n` +
-    `Verificați mesajele private!`
+  await gm(game.groupId,
+    `╔══════════════════════╗\n` +
+    `║   🎭 MAFIA LITERARĂ   ║\n` +
+    `╚══════════════════════╝\n\n` +
+    `Jocul a început! Fiecare jucător primește rolul în privat.\n\n` +
+    `📬 <a href="${BOT_LINK}">Deschide chat privat cu botul</a>`
   );
 
   // Trimite rol fiecarui jucator
-  for (const player of players) {
-    await sendRoleMessage(game, player);
+  for (const p of players) {
+    await sendRoleInfo(game, p);
+    await sleep(200);
   }
 
-  // Porneste prima noapte dupa 5s
-  setTimeout(() => startNight(game), 5000);
+  await sleep(3000);
+  await startNight(game);
 }
 
-async function sendRoleMessage(game, player) {
-  const role = player.role;
-  const ri = ROLE_INFO[role];
-  const desc = ROLE_DESC[role];
+async function sendRoleInfo(game, player) {
+  const r = player.role;
+  const ri = RI[r];
 
-  let msg = `🎭 <b>Rolul tău: ${ri.icon} ${ri.name}</b>\n\n`;
-  msg += `${desc}\n`;
+  let msg = `━━━━━━━━━━━━━━━━━━━━\n`;
+  msg += `${ri.icon}  <b>${ri.name.toUpperCase()}</b>\n`;
+  msg += `━━━━━━━━━━━━━━━━━━━━\n\n`;
+  msg += `${DESC[r]}\n`;
 
-  if (isMafia(role)) {
-    const team = getMafiaTeam(game);
+  if (isMafia(r)) {
+    const team = mafiaPlayers(game);
     msg += `\n🔫 <b>Echipa ta Mafia:</b>\n`;
-    team.forEach(p => {
-      msg += `• ${p.name} — ${ROLE_INFO[p.role].icon} ${ROLE_INFO[p.role].short}\n`;
+    team.forEach(tp => {
+      msg += `• ${tp.name} — ${RI[tp.role].icon} ${RI[tp.role].short}\n`;
     });
+    msg += `\nPoți comunica cu echipa trimițând mesaje private botului noaptea.`;
   }
 
-  msg += `\n📋 <b>Toate rolurile din joc:</b>\n`;
-  Object.entries(ROLE_INFO).forEach(([key, ri]) => {
-    msg += `${ri.icon} <b>${ri.short}</b>: ${ROLE_DESC[key]}\n\n`;
+  msg += `\n\n📋 <b>Toate rolurile:</b>\n`;
+  Object.entries(RI).forEach(([key, ri2]) => {
+    msg += `${ri2.icon} <b>${ri2.short}</b>: ${DESC[key]}\n\n`;
   });
 
-  await sendPrivate(player.userId, msg);
+  await pm(player.userId, msg);
 }
 
-// ===== NIGHT PHASE =====
+// ===== NIGHT =====
 async function startNight(game) {
   game.phase = 'night';
   game.nightDone = new Set();
-  game.nightActions = new Map();
-  game.criticQuestion = null;
-  game.criticAnswered = false;
-  game.executorRequest = null;
+  game.nightKillVotes = new Map();
+  game.doctorSave = null;
+  game.fiscTarget = null;
+  game.criticQ = null;
+  game.executorReq = null;
   game.executorAccepted = false;
   game.boschetarVisit = null;
-  game.fiscTargetId = null;
-  game.nightActionMsgIds = new Map();
-  game.mutedThisDay = new Set();
+  game.tempTarget = new Map();
+  game.mutedToday = new Set();
+  game.phaseNotifMsgs = [];
 
-  // Mute all except moderator
   await muteAll(game);
 
-  const msg = buildPlayerListMsg(game,
-    `🌙 <b>Noaptea ${game.dayNumber}</b>`
-  );
-  await sendGroup(game.groupId, msg);
+  const listMsg = playerListMsg(game, `🌙 <b>NOAPTEA ${game.dayNumber}</b>\n⏱ Durată: 2 minute 30 secunde`);
+  await gm(game.groupId, listMsg);
 
-  // Send night action to each active player
-  const alive = getAlivePlayers(game);
-  for (const player of alive) {
-    await sendNightAction(game, player);
+  // Trimite actiuni nocturne
+  for (const p of alivePlayers(game)) {
+    await sendNightUI(game, p);
+    await sleep(150);
   }
 
   // Timer 2:30
-  game.nightTimer = setTimeout(async () => {
-    await resolveNight(game);
-  }, NIGHT_DURATION);
+  game.nightTimer = setTimeout(() => resolveNight(game), NIGHT_DURATION);
 }
 
-async function sendNightAction(game, player) {
-  const role = player.role;
-  const alive = getAlivePlayers(game).filter(p => p.userId !== player.userId && p.role !== ROLES.AVOCAT);
-  const allAlive = getAlivePlayers(game).filter(p => p.role !== ROLES.AVOCAT);
+function buildTargetKb(players, prefix, selectedId = null) {
+  const rows = players.map(p => [{
+    text: (p.userId === selectedId ? '✓ ' : '') + p.name,
+    callback_data: `${prefix}:${p.userId}`
+  }]);
+  rows.push([{ text: '✅ Bifează alegerea', callback_data: `confirm:${prefix}` }]);
+  return rows;
+}
 
-  if (role === ROLES.LOCUITOR || role === ROLES.AVOCAT) {
-    await sendPrivate(player.userId,
-      `🌙 <b>Noaptea ${game.dayNumber}</b>\n\nDormi liniștit... Nu ai acțiuni nocturne.`
+async function sendNightUI(game, player) {
+  const r = player.role;
+  const alive = alivePlayers(game).filter(p => p.userId !== player.userId && p.role !== R.AVOCAT);
+  const allAlive = alivePlayers(game).filter(p => p.role !== R.AVOCAT);
+
+  if (r === R.LOCUITOR || r === R.AVOCAT) {
+    await sendPhaseNotif(game, player.userId,
+      `🌙 <b>Noaptea ${game.dayNumber}</b>\n\n${RI[r].icon} ${RI[r].name}\n\nDormi liniștit... Nu ai acțiuni nocturne.\n\nFolosește /skip dacă dorești.`
     );
     return;
   }
 
-  if (role === ROLES.DOCTOR) {
-    const buttons = allAlive.map(p => [{ text: p.name, callback_data: `night_doctor_${p.userId}` }]);
-    buttons.push([{ text: '✓ Bifează alegerea', callback_data: 'night_confirm_doctor' }]);
-    const m = await sendPrivate(player.userId,
-      `🌙 <b>Noaptea ${game.dayNumber}</b>\n💊 <b>Doctorul LL</b> — Salvează un jucător:`,
-      { reply_markup: { inline_keyboard: buttons } }
+  if (r === R.DOCTOR) {
+    await sendPhaseNotif(game, player.userId,
+      `🌙 <b>Noaptea ${game.dayNumber}</b>\n💊 <b>Doctorul LL</b>\n\nAlege pe cine salvezi, apoi apasă <b>Bifează alegerea</b>:`,
+      buildTargetKb(allAlive, 'doc')
     );
-    if (m) game.nightActionMsgIds.set(player.userId, m.message_id);
   }
-
-  else if (role === ROLES.FISC) {
-    const buttons = alive.map(p => [{ text: p.name, callback_data: `night_fisc_${p.userId}` }]);
-    buttons.push([{ text: '✓ Bifează alegerea', callback_data: 'night_confirm_fisc' }]);
-    const m = await sendPrivate(player.userId,
-      `🌙 <b>Noaptea ${game.dayNumber}</b>\n🏛 <b>Fiscul LL</b> — Blochează un jucător:`,
-      { reply_markup: { inline_keyboard: buttons } }
+  else if (r === R.FISC) {
+    await sendPhaseNotif(game, player.userId,
+      `🌙 <b>Noaptea ${game.dayNumber}</b>\n🏛️ <b>Fiscul LL</b>\n\nAlege pe cine blochezi, apoi apasă <b>Bifează alegerea</b>:`,
+      buildTargetKb(alive, 'fisc')
     );
-    if (m) game.nightActionMsgIds.set(player.userId, m.message_id);
   }
-
-  else if (role === ROLES.CRITIC) {
-    const buttons = alive.map(p => [{ text: p.name, callback_data: `night_critic_target_${p.userId}` }]);
-    const m = await sendPrivate(player.userId,
-      `🌙 <b>Noaptea ${game.dayNumber}</b>\n📝 <b>Criticul LL</b> — Alege cui să trimiți întrebarea:\n\n` +
-      `Selectează jucătorul, apoi trimite întrebarea și răspunsul corect ca mesaj privat în formatul:\n` +
-      `<code>ÎNTREBARE | DA</code> sau <code>ÎNTREBARE | NU</code>`,
-      { reply_markup: { inline_keyboard: buttons } }
+  else if (r === R.CRITIC) {
+    await sendPhaseNotif(game, player.userId,
+      `🌙 <b>Noaptea ${game.dayNumber}</b>\n📝 <b>Criticul LL</b>\n\nAlege cui trimiți întrebarea, apoi apasă <b>Bifează alegerea</b>.\nDupă aceea scrie întrebarea ca mesaj privat botului.\nAștepți răspunsul lui — tu analizezi singur!`,
+      buildTargetKb(alive, 'critic')
     );
-    if (m) game.nightActionMsgIds.set(player.userId, m.message_id);
   }
-
-  else if (isMafia(role)) {
-    const buttons = alive.map(p => [{ text: p.name, callback_data: `night_mafia_kill_${p.userId}` }]);
-    buttons.push([{ text: '✓ Bifează alegerea', callback_data: 'night_confirm_mafia' }]);
-
-    let mafiaMsg = `🌙 <b>Noaptea ${game.dayNumber}</b>\n🔫 <b>${ROLE_INFO[role].name}</b> — Votul mafiei:\n\n`;
-
-    if (role === ROLES.SEBASTIAN) {
-      mafiaMsg += `<i>Sebastian: poți și sabota — trimite mesaj privat: <code>SABOTA | numejucator</code></i>\n\n`;
+  else if (isMafia(r)) {
+    let text = `🌙 <b>Noaptea ${game.dayNumber}</b>\n${RI[r].icon} <b>${RI[r].name}</b>\n\n`;
+    text += `Alege victima, apasă <b>Bifează alegerea</b>.\n`;
+    text += `Poți trimite mesaje echipei oricând (scrie în privat botului).\n\n`;
+    if (r === R.SEBASTIAN) {
+      text += `<i>Sebastian: poți și sabota un cetățean — scrie bot: <code>SABOTA NumeJucator</code></i>\n\n`;
     }
-
-    const m = await sendPrivate(player.userId, mafiaMsg,
-      { reply_markup: { inline_keyboard: buttons } }
-    );
-    if (m) game.nightActionMsgIds.set(player.userId, m.message_id);
+    text += `🔫 <b>Echipa ta:</b>\n`;
+    mafiaPlayers(game).filter(p => p.alive && p.userId !== player.userId).forEach(tp => {
+      text += `• ${tp.name} (${RI[tp.role].short})\n`;
+    });
+    await sendPhaseNotif(game, player.userId, text, buildTargetKb(alive, 'mafia'));
   }
-
-  else if (role === ROLES.BOSCHETAR) {
-    const buttons = alive.map(p => [{ text: p.name, callback_data: `night_boschetar_${p.userId}` }]);
-    buttons.push([{ text: '✓ Bifează alegerea', callback_data: 'night_confirm_boschetar' }]);
-    const m = await sendPrivate(player.userId,
-      `🌙 <b>Noaptea ${game.dayNumber}</b>\n📚 <b>Boschetarul LL</b> — Mergi la cineva după o carte:`,
-      { reply_markup: { inline_keyboard: buttons } }
+  else if (r === R.BOSCHETAR) {
+    await sendPhaseNotif(game, player.userId,
+      `🌙 <b>Noaptea ${game.dayNumber}</b>\n📚 <b>Boschetarul LL</b>\n\nAlege pe cine vizitezi, apoi apasă <b>Bifează alegerea</b>:`,
+      buildTargetKb(alive, 'bosc')
     );
-    if (m) game.nightActionMsgIds.set(player.userId, m.message_id);
   }
-
-  else if (role === ROLES.EXECUTOR) {
-    const buttons = alive.map(p => [{ text: p.name, callback_data: `night_executor_target_${p.userId}` }]);
-    const m = await sendPrivate(player.userId,
-      `🌙 <b>Noaptea ${game.dayNumber}</b>\n⚔️ <b>Executorul LL</b> — Poți trimite o cerere de eliminare oricând în cursul nopții.\n\n` +
-      `1. Selectează persoana:\n` +
-      `2. Trimite argumentul ca mesaj privat: <code>EXECUT | argumentul tău</code>`,
-      { reply_markup: { inline_keyboard: buttons } }
+  else if (r === R.EXECUTOR) {
+    await sendPhaseNotif(game, player.userId,
+      `🌙 <b>Noaptea ${game.dayNumber}</b>\n⚔️ <b>Executorul LL</b>\n\nAlege persoana de eliminat, apasă <b>Bifează alegerea</b>.\nApoi scrie argumentul: <code>EXECUT argumentul tău</code>`,
+      buildTargetKb(alive, 'exec')
     );
-    if (m) game.nightActionMsgIds.set(player.userId, m.message_id);
   }
 }
 
-// ===== NIGHT CALLBACKS =====
-// Stocam selectiile temporare inainte de confirmare
-const tempSelections = new Map(); // userId -> { action, targetId }
-
+// ===== CALLBACK QUERY =====
 bot.on('callback_query', async (query) => {
   const userId = query.from.id;
   const data = query.data;
-  const groupId = playerGame.get(userId);
+  const groupId = userGroup.get(userId);
   const game = groupId ? games.get(groupId) : null;
 
-  await bot.answerCallbackQuery(query.id);
+  // Raspunde rapid ca sa nu apara loading
+  try { await bot.answerCallbackQuery(query.id); } catch(e) {}
 
-  // ===== NIGHT ACTIONS =====
-  if (data.startsWith('night_') && game && game.phase === 'night') {
-    const player = game.players.get(userId);
-    if (!player || !player.alive) return;
+  if (!game) return;
+  const player = game.players.get(userId);
 
-    // Selectie tinta (fara confirmare inca)
-    if (data.startsWith('night_doctor_')) {
-      const targetId = parseInt(data.split('_')[2]);
-      tempSelections.set(userId, { action: 'doctor', targetId });
+  // ===== NIGHT CALLBACKS =====
+  if (game.phase === 'night') {
+
+    // Selectie tinta
+    const selectMatch = data.match(/^(doc|fisc|critic|mafia|bosc|exec):(\d+)$/);
+    if (selectMatch) {
+      if (!player || !player.alive) return;
+      const prefix = selectMatch[1];
+      const targetId = parseInt(selectMatch[2]);
       const target = game.players.get(targetId);
-      await bot.editMessageReplyMarkup(
-        buildNightKeyboard(game, 'doctor', userId, targetId),
-        { chat_id: userId, message_id: query.message.message_id }
-      );
-      await bot.answerCallbackQuery(query.id, { text: `Selectat: ${target?.name}. Apasă Bifează pentru a confirma.` });
+      if (!target) return;
+
+      // Verifica ca rolul e corect
+      const roleOk = {
+        doc: player.role === R.DOCTOR,
+        fisc: player.role === R.FISC,
+        critic: player.role === R.CRITIC,
+        mafia: isMafia(player.role),
+        bosc: player.role === R.BOSCHETAR,
+        exec: player.role === R.EXECUTOR,
+      }[prefix];
+      if (!roleOk) return;
+
+      game.tempTarget.set(userId, targetId);
+
+      // Update keyboard cu selectia evidentiata
+      const alive = alivePlayers(game).filter(p => p.userId !== userId && p.role !== R.AVOCAT);
+      const allAlive = alivePlayers(game).filter(p => p.role !== R.AVOCAT);
+      const targets = prefix === 'doc' ? allAlive : alive;
+      const newKb = buildTargetKb(targets, prefix, targetId);
+
+      try {
+        await bot.editMessageReplyMarkup(
+          { inline_keyboard: newKb },
+          { chat_id: userId, message_id: query.message.message_id }
+        );
+      } catch(e) {}
+
+      await bot.answerCallbackQuery(query.id, { text: `Selectat: ${target.name}. Apasă Bifează!` });
       return;
     }
 
-    if (data.startsWith('night_fisc_')) {
-      const targetId = parseInt(data.split('_')[2]);
-      tempSelections.set(userId, { action: 'fisc', targetId });
-      const target = game.players.get(targetId);
-      await bot.editMessageReplyMarkup(
-        buildNightKeyboard(game, 'fisc', userId, targetId),
-        { chat_id: userId, message_id: query.message.message_id }
-      );
-      return;
-    }
-
-    if (data.startsWith('night_mafia_kill_')) {
-      const targetId = parseInt(data.split('_')[3]);
-      tempSelections.set(userId, { action: 'mafia', targetId });
-      await bot.editMessageReplyMarkup(
-        buildNightKeyboard(game, 'mafia', userId, targetId),
-        { chat_id: userId, message_id: query.message.message_id }
-      );
-      return;
-    }
-
-    if (data.startsWith('night_boschetar_')) {
-      const targetId = parseInt(data.split('_')[2]);
-      tempSelections.set(userId, { action: 'boschetar', targetId });
-      await bot.editMessageReplyMarkup(
-        buildNightKeyboard(game, 'boschetar', userId, targetId),
-        { chat_id: userId, message_id: query.message.message_id }
-      );
-      return;
-    }
-
-    if (data.startsWith('night_critic_target_')) {
-      const targetId = parseInt(data.split('_')[3]);
-      tempSelections.set(userId, { action: 'critic', targetId });
-      const target = game.players.get(targetId);
-      game.nightActions.set(`critic_target_${userId}`, targetId);
-      await editMsg(userId, query.message.message_id,
-        `📝 <b>Criticul LL</b> — Ai selectat: <b>${target?.name}</b>\n\n` +
-        `Acum trimite întrebarea și răspunsul corect:\n` +
-        `<code>ÎNTREBARE | DA</code> sau <code>ÎNTREBARE | NU</code>`
-      );
-      return;
-    }
-
-    if (data.startsWith('night_executor_target_')) {
-      const targetId = parseInt(data.split('_')[3]);
-      tempSelections.set(userId, { action: 'executor', targetId });
-      const target = game.players.get(targetId);
-      game.nightActions.set(`executor_target_${userId}`, targetId);
-      await editMsg(userId, query.message.message_id,
-        `⚔️ <b>Executorul LL</b> — Ai selectat: <b>${target?.name}</b>\n\n` +
-        `Acum trimite argumentul:\n<code>EXECUT | argumentul tău</code>`
-      );
-      return;
-    }
-
-    // ===== CONFIRMARE BIFEAZĂ =====
-    if (data === 'night_confirm_doctor') {
-      const sel = tempSelections.get(userId);
-      if (!sel || sel.action !== 'doctor') { await bot.answerCallbackQuery(query.id, { text: 'Selectează mai întâi un jucător!' }); return; }
-      if (game.nightDone.has(userId)) return;
-      game.nightActions.set('doctor_saved', sel.targetId);
-      game.nightDone.add(userId);
-      tempSelections.delete(userId);
-      const target = game.players.get(sel.targetId);
-      await editMsg(userId, query.message.message_id,
-        `✅ <b>Doctor LL</b> — Ai salvat: <b>${target?.name}</b>. Acțiunea e finală!`
-      );
-      await sendGroup(game.groupId, `💊 Doctorul LL a salvat pe cineva în această noapte.`);
-      await checkNightDone(game);
-      return;
-    }
-
-    if (data === 'night_confirm_fisc') {
-      const sel = tempSelections.get(userId);
-      if (!sel || sel.action !== 'fisc') { await bot.answerCallbackQuery(query.id, { text: 'Selectează mai întâi!' }); return; }
-      if (game.nightDone.has(userId)) return;
-      game.fiscTargetId = sel.targetId;
-      game.nightDone.add(userId);
-      tempSelections.delete(userId);
-      const target = game.players.get(sel.targetId);
-      await editMsg(userId, query.message.message_id,
-        `✅ <b>Fisc LL</b> — Ai blocat: <b>${target?.name}</b>. Acțiunea e finală!`
-      );
-      await sendGroup(game.groupId, `🏛 Fiscul LL și-a făcut datoria în această noapte.`);
-      await checkNightDone(game);
-      return;
-    }
-
-    if (data === 'night_confirm_mafia') {
-      const sel = tempSelections.get(userId);
-      if (!sel || sel.action !== 'mafia') { await bot.answerCallbackQuery(query.id, { text: 'Selectează mai întâi!' }); return; }
-      if (game.nightDone.has(userId)) return;
-      game.nightActions.set(`mafia_kill_${userId}`, sel.targetId);
-      game.nightDone.add(userId);
-      tempSelections.delete(userId);
-      const target = game.players.get(sel.targetId);
-      await editMsg(userId, query.message.message_id,
-        `✅ <b>Vot mafie</b> — Ai votat: <b>${target?.name}</b>. Poți continua să folosești chatul mafiei.`
-      );
-      // Anunt in grup o singura data cand prima persoana din mafia voteaza
-      const mafiaVoted = getMafiaTeam(game).filter(p => game.nightDone.has(p.userId)).length;
-      if (mafiaVoted === 1) {
-        await sendGroup(game.groupId, `🔫 Mafia Literară a acționat în umbră.`);
+    // Confirmare bifeaza
+    const confirmMatch = data.match(/^confirm:(doc|fisc|critic|mafia|bosc|exec)$/);
+    if (confirmMatch) {
+      if (!player || !player.alive) return;
+      if (game.nightDone.has(userId)) {
+        await bot.answerCallbackQuery(query.id, { text: 'Ai bifat deja!' });
+        return;
       }
+      const prefix = confirmMatch[1];
+      const targetId = game.tempTarget.get(userId);
+      if (!targetId) {
+        await bot.answerCallbackQuery(query.id, { text: 'Selectează mai întâi un jucător!' });
+        return;
+      }
+      const target = game.players.get(targetId);
+      if (!target || !target.alive) {
+        await bot.answerCallbackQuery(query.id, { text: 'Jucătorul nu mai e activ!' });
+        return;
+      }
+      if (target.role === R.AVOCAT && prefix !== 'doc') {
+        await bot.answerCallbackQuery(query.id, { text: 'Nu poți alege un Avocat!' });
+        return;
+      }
+
+      // Aplica actiunea
+      let groupAnnounce = null;
+      let privateConfirm = null;
+
+      if (prefix === 'doc') {
+        game.doctorSave = targetId;
+        groupAnnounce = `💊 Doctorul LL a salvat pe cineva în această noapte.`;
+        privateConfirm = `✅ Ai salvat: <b>${target.name}</b>. Acțiunea e finală!`;
+      }
+      else if (prefix === 'fisc') {
+        game.fiscTarget = targetId;
+        groupAnnounce = `🏛️ Fiscul LL și-a făcut datoria în această noapte.`;
+        privateConfirm = `✅ Ai blocat: <b>${target.name}</b>. Acțiunea e finală!`;
+      }
+      else if (prefix === 'critic') {
+        game.criticQ = { fromId: userId, toId: targetId, question: null };
+        // Nu anuntam in grup pana nu trimite intrebarea
+        privateConfirm = `✅ Ai selectat: <b>${target.name}</b>.\nAcum scrie întrebarea ca mesaj privat botului.\nAștepți răspunsul lui — tu analizezi!`;
+        // Nu marcam nightDone inca - il marcam cand trimite intrebarea
+        game.tempTarget.delete(userId);
+        await editInline(userId, query.message.message_id, privateConfirm, null);
+        await bot.answerCallbackQuery(query.id, { text: 'Selectat! Trimite acum întrebarea.' });
+        return;
+      }
+      else if (prefix === 'mafia') {
+        game.nightKillVotes.set(userId, targetId);
+        groupAnnounce = null; // anuntam o singura data cand prima persoana voteaza
+        const alreadyAnnounced = [...mafiaPlayers(game)].some(p =>
+          p.userId !== userId && game.nightKillVotes.has(p.userId)
+        );
+        if (!alreadyAnnounced) {
+          groupAnnounce = `🔫 Mafia Literară a acționat în umbră.`;
+        }
+        privateConfirm = `✅ Ai votat: <b>${target.name}</b>. Poți continua să trimiți mesaje echipei.`;
+        // Mafia poate trimite in continuare mesaje - nu stergem UI-ul complet
+        game.nightDone.add(userId);
+        game.tempTarget.delete(userId);
+        if (groupAnnounce) await gm(game.groupId, groupAnnounce);
+        await editInline(userId, query.message.message_id,
+          `✅ <b>Vot mafie</b>: ${target.name}\nContinuă să trimiți mesaje echipei în privat.`, null);
+        await bot.answerCallbackQuery(query.id, { text: `Votat: ${target.name}` });
+        await checkNightDone(game);
+        return;
+      }
+      else if (prefix === 'bosc') {
+        game.boschetarVisit = { fromId: userId, targetId };
+        groupAnnounce = `📚 Boschetarul LL a venit cu o carte acasă.`;
+        privateConfirm = `✅ Ai vizitat: <b>${target.name}</b>. Acțiunea e finală!`;
+      }
+      else if (prefix === 'exec') {
+        game.executorReq = { fromId: userId, targetId, argument: null };
+        privateConfirm = `✅ Ai selectat: <b>${target.name}</b>.\nAcum scrie argumentul: <code>EXECUT argumentul tău</code>`;
+        game.tempTarget.delete(userId);
+        await editInline(userId, query.message.message_id, privateConfirm, null);
+        await bot.answerCallbackQuery(query.id, { text: 'Selectat! Trimite argumentul.' });
+        return;
+      }
+
+      game.nightDone.add(userId);
+      game.tempTarget.delete(userId);
+      if (groupAnnounce) await gm(game.groupId, groupAnnounce);
+      await editInline(userId, query.message.message_id, privateConfirm, null);
+      await bot.answerCallbackQuery(query.id, { text: 'Bifat!' });
       await checkNightDone(game);
       return;
     }
 
-    if (data === 'night_confirm_boschetar') {
-      const sel = tempSelections.get(userId);
-      if (!sel || sel.action !== 'boschetar') { await bot.answerCallbackQuery(query.id, { text: 'Selectează mai întâi!' }); return; }
-      if (game.nightDone.has(userId)) return;
-      game.boschetarVisit = { vagrantId: userId, visitedId: sel.targetId };
-      game.nightDone.add(userId);
-      tempSelections.delete(userId);
-      const target = game.players.get(sel.targetId);
-      await editMsg(userId, query.message.message_id,
-        `✅ <b>Boschetar LL</b> — Ai mers la: <b>${target?.name}</b>. Acțiunea e finală!`
-      );
-      await sendGroup(game.groupId, `📚 Boschetarul LL a venit cu o carte acasă.`);
-      await checkNightDone(game);
+    // Executor accept/reject
+    if (data === 'exec_accept') {
+      const p = game.players.get(userId);
+      if (!p && userId !== game.moderatorId) return;
+      if (p && p.role !== R.CRITIC) return;
+      if (!game.executorReq) return;
+      game.executorAccepted = true;
+      await pm(userId, `✅ Ai acceptat cererea Executorului!`);
+      try { await bot.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: userId, message_id: query.message.message_id }); } catch(e) {}
+      return;
+    }
+    if (data === 'exec_reject') {
+      await pm(userId, `❌ Ai refuzat cererea Executorului.`);
+      try { await bot.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: userId, message_id: query.message.message_id }); } catch(e) {}
       return;
     }
   }
 
   // ===== VOT ETAPA 1 =====
-  if (data.startsWith('vote1_') && game && game.phase === 'day') {
-    const player = game.players.get(userId);
-    if (!player || !player.alive || player.role === ROLES.AVOCAT) return;
-    if (game.mutedThisDay.has(userId)) return;
+  if (data.startsWith('v1:') && game.phase === 'day') {
+    if (!player || !player.alive || player.role === R.AVOCAT) return;
+    if (game.mutedToday.has(userId)) return;
+    if (game.votes.has(userId)) return; // a votat deja
 
-    const targetId = data === 'vote1_skip' ? 'skip' : parseInt(data.split('_')[1]);
+    const targetStr = data.slice(3);
+    const targetId = targetStr === 'skip' ? 'skip' : parseInt(targetStr);
     game.votes.set(userId, targetId);
 
-    let voteMsg;
+    let voteAnnounce;
     if (targetId === 'skip') {
-      voteMsg = `⏭ <b>${player.name}</b> a votat <b>skip</b>.`;
+      voteAnnounce = `⏭ <b>${player.name}</b> a votat skip.`;
     } else {
-      const target = game.players.get(targetId);
-      voteMsg = `🗳 <b>${player.name}</b> a votat pentru <b>${target?.name}</b>.`;
+      const t = game.players.get(targetId);
+      voteAnnounce = `🗳 <b>${player.name}</b> a votat pentru <b>${t?.name}</b>.`;
     }
-    await sendGroup(game.groupId, voteMsg);
+    await gm(game.groupId, voteAnnounce);
 
-    // Update private message
-    const msgId = game.voteMessageIds.get(userId);
-    if (msgId) {
-      const tName = targetId === 'skip' ? 'Skip' : game.players.get(targetId)?.name;
-      await editMsg(userId, msgId, `✅ Ai votat: <b>${tName}</b>`);
-    }
+    // Sterge butonul de vot din privat
+    try {
+      await bot.editMessageText(`✅ Ai votat: <b>${targetId === 'skip' ? 'Skip' : game.players.get(targetId)?.name}</b>`,
+        { chat_id: userId, message_id: query.message.message_id, parse_mode: 'HTML' });
+    } catch(e) {}
 
-    // Check if all voted
-    const eligible = getAliveNonAvocat(game).filter(p => !game.mutedThisDay.has(p.userId));
-    if (game.votes.size >= eligible.length) {
-      await resolveFirstVote(game);
-    }
-    return;
-  }
-
-  // ===== EXECUTOR ACCEPT/REJECT =====
-  if (data === 'executor_accept' && game && game.phase === 'night') {
-    const player = game.players.get(userId);
-    const isCritic = player?.role === ROLES.CRITIC;
-    const isMod = userId === game.moderatorId;
-    if (!isCritic && !isMod) return;
-    if (!game.executorRequest) return;
-    game.executorAccepted = true;
-    await sendPrivate(userId, `✅ Ai acceptat cererea Executorului!`);
-    await sendGroup(game.groupId, `⚔️ Executorul LL și-a trimis cererea în această noapte.`);
-    return;
-  }
-
-  if (data === 'executor_reject' && game && game.phase === 'night') {
-    await sendPrivate(userId, `❌ Ai refuzat cererea Executorului.`);
+    // Verifica daca toti au votat
+    const eligible = aliveNonAvocat(game).filter(p => !game.mutedToday.has(p.userId));
+    if (game.votes.size >= eligible.length) await resolveVote1(game);
     return;
   }
 
   // ===== AVOCAT APARA =====
-  if (data === 'avocat_apara' && game && game.phase === 'judecata') {
-    const player = game.players.get(userId);
-    if (!player || player.role !== ROLES.AVOCAT || !player.alive) return;
+  if (data === 'avocat_apara' && game.phase === 'judecata') {
+    if (!player || player.role !== R.AVOCAT || !player.alive) return;
     if (game.advocateId) {
       await bot.answerCallbackQuery(query.id, { text: 'Un alt avocat a preluat deja apărarea!' });
       return;
@@ -786,550 +801,484 @@ bot.on('callback_query', async (query) => {
       return;
     }
     game.advocateId = userId;
-    await sendGroup(game.groupId,
-      `⚖️ <b>${player.name}</b> a preluat apărarea!\n` +
-      `Scrie mesajele de apărare în grup în următoarele 2:30 minute.`
-    );
-    await sendPrivate(userId,
-      `⚖️ Ai preluat apărarea! Poți scrie mesaje de apărare în grup timp de 2:30 minute.\n` +
-      `Moderatorul va finaliza judecata.`
-    );
+    clearTimeout(game.judgeTimer);
 
-    // Timer 2:30 pentru aparare
+    await gm(game.groupId,
+      `⚖️ <b>${player.name}</b> a preluat apărarea!\n` +
+      `Are 2:30 minute să apere acuzatul. Urmărește mesajele în grup.`
+    );
+    try {
+      await bot.editMessageText(`✅ Ai preluat apărarea! Scrie mesajele de apărare direct în grup.`,
+        { chat_id: userId, message_id: query.message.message_id, parse_mode: 'HTML' });
+    } catch(e) {}
+
     game.judgeTimer = setTimeout(async () => {
-      await sendGroup(game.groupId, `⏰ Timpul de apărare s-a terminat. Votul final!`);
       await startJudgeVote(game);
-    }, VOTE_PHASE2_DURATION);
+    }, DEFENSE_DURATION);
     return;
   }
 
   // ===== VOT JUDECATA =====
-  if (data.startsWith('judge_') && game && game.phase === 'judecata') {
-    const player = game.players.get(userId);
+  if ((data === 'jv_like' || data === 'jv_dislike') && game.phase === 'judecata') {
     const isMod = userId === game.moderatorId;
     if (!player && !isMod) return;
-    if (player && (!player.alive || player.role === ROLES.AVOCAT)) return;
+    if (player && (!player.alive || player.role === R.AVOCAT)) return;
+    if (game.judgeVotes.has(userId)) return;
 
-    const vote = data === 'judge_like' ? 'like' : 'dislike';
-    game.judgeVotes.set(userId, vote);
+    game.judgeVotes.set(userId, data === 'jv_like' ? 'like' : 'dislike');
 
-    const msgId = game.voteMessageIds.get(userId);
-    if (msgId) {
-      await editMsg(userId, msgId, vote === 'like' ? '✅ Ai votat: 👎 Elimină' : '✅ Ai votat: 👍 Iartă');
-    }
+    try {
+      await bot.editMessageText(
+        `✅ Ai votat: ${data === 'jv_like' ? '👎 Elimină' : '👍 Iartă'}`,
+        { chat_id: userId, message_id: query.message.message_id, parse_mode: 'HTML' }
+      );
+    } catch(e) {}
 
-    // Check all voted
-    const eligibleJudge = [
-      ...getAliveNonAvocat(game),
-      { userId: game.moderatorId }
-    ];
-    if (game.judgeVotes.size >= eligibleJudge.length) {
+    const eligible = [...aliveNonAvocat(game), { userId: game.moderatorId }];
+    if (game.judgeVotes.size >= eligible.length) {
       clearTimeout(game.judgeTimer);
-      await resolveJudgeVote(game);
+      await resolveJudge(game);
     }
     return;
   }
 });
 
-function buildNightKeyboard(game, action, userId, selectedId) {
-  const alive = getAlivePlayers(game).filter(p => p.userId !== userId && p.role !== ROLES.AVOCAT);
-  const buttons = alive.map(p => [{
-    text: (p.userId === selectedId ? '✓ ' : '') + p.name,
-    callback_data: `night_${action}_${action === 'mafia' ? 'kill_' : ''}${p.userId}`
-  }]);
-  buttons.push([{ text: '✓ Bifează alegerea', callback_data: `night_confirm_${action}` }]);
-  return { inline_keyboard: buttons };
-}
+// ===== MESAJE PRIVATE =====
+bot.on('message', async (msg) => {
+  if (msg.chat.type !== 'private' || !msg.text) return;
+  if (msg.text.startsWith('/')) return;
 
+  const userId = msg.from.id;
+  const groupId = userGroup.get(userId);
+  if (!groupId) return;
+  const game = games.get(groupId);
+  if (!game) return;
+  const player = game.players.get(userId);
+
+  const text = msg.text.trim();
+
+  // ===== ULTIMUL CUVANT =====
+  if (game.lastWordId === userId) {
+    clearTimeout(game.lastWordTimer);
+    game.lastWordId = null;
+    const accused = game.players.get(game.defendId);
+    await gm(game.groupId, `📜 <b>Ultimul cuvânt al lui ${accused?.name || player?.name}:</b>\n\n"${text}"`);
+    await afterElimination(game);
+    return;
+  }
+
+  if (!player || !player.alive) return;
+
+  // ===== CHAT MAFIA =====
+  if (isMafia(player.role)) {
+    // Retransmite la toti membrii mafiei
+    const team = mafiaPlayers(game).filter(p => p.alive && p.userId !== userId);
+    if (team.length > 0) {
+      for (const tp of team) {
+        await pm(tp.userId, `🔫 <b>${player.name}:</b> ${text}`);
+      }
+      return; // nu procesam ca alta comanda
+    }
+  }
+
+  if (game.phase !== 'night') return;
+
+  // ===== CRITIC: trimite intrebarea =====
+  if (player.role === R.CRITIC && game.criticQ && game.criticQ.fromId === userId && !game.criticQ.question) {
+    if (game.nightDone.has(userId)) return;
+    game.criticQ.question = text;
+    game.nightDone.add(userId);
+
+    const target = game.players.get(game.criticQ.toId);
+    await pm(game.criticQ.toId,
+      `📝 <b>Ai primit o întrebare de la Criticul LL!</b>\n\n<b>"${text}"</b>\n\nRăspunde cu orice mesaj în privat botului — Criticul va vedea răspunsul tău.`
+    );
+    await pm(userId, `✅ Întrebarea a fost trimisă lui <b>${target?.name}</b>! Aștepți răspunsul.`);
+    await gm(game.groupId, `📝 Criticul LL a depus întrebarea.`);
+    await checkNightDone(game);
+    return;
+  }
+
+  // ===== TARGET CRITIC: raspunde la intrebare =====
+  if (game.criticQ && game.criticQ.toId === userId && !game.criticQ.answered) {
+    game.criticQ.answered = true;
+    game.criticQ.answer = text;
+
+    // Trimite raspunsul la critic
+    const critic = game.players.get(game.criticQ.fromId);
+    await pm(game.criticQ.fromId,
+      `📝 <b>Răspunsul lui ${player.name}:</b>\n\n"${text}"\n\n<i>Tu analizezi dacă e corect sau greșit.</i>`
+    );
+    await pm(userId, `✅ Răspunsul tău a fost trimis Criticului.`);
+    return;
+  }
+
+  // ===== EXECUTOR: trimite cererea =====
+  if (player.role === R.EXECUTOR && game.executorReq && game.executorReq.fromId === userId && !game.executorReq.argument) {
+    const upper = text.toUpperCase();
+    if (!upper.startsWith('EXECUT')) {
+      await pm(userId, `⚠️ Scrie: <code>EXECUT argumentul tău</code>`);
+      return;
+    }
+    const argument = text.slice(6).trim() || text;
+    const target = game.players.get(game.executorReq.targetId);
+    if (!target || !target.alive || target.role === R.AVOCAT) {
+      await pm(userId, '⚠️ Ținta nu mai e disponibilă!');
+      return;
+    }
+
+    game.executorReq.argument = argument;
+    game.nightDone.add(userId);
+
+    const notifText = `⚔️ <b>Cerere Executor LL</b>\n\nCerere pentru eliminarea lui: <b>${target.name}</b>\n\n<i>"${argument}"</i>`;
+    const kb = [[
+      { text: '✅ Accept', callback_data: 'exec_accept' },
+      { text: '❌ Refuz', callback_data: 'exec_reject' }
+    ]];
+
+    const critic = [...game.players.values()].find(p => p.role === R.CRITIC && p.alive);
+    if (critic) await pm(critic.userId, notifText, { reply_markup: { inline_keyboard: kb } });
+    await pm(game.moderatorId, notifText, { reply_markup: { inline_keyboard: kb } });
+    await pm(userId, `✅ Cererea a fost trimisă!`);
+    await gm(game.groupId, `⚔️ Executorul LL și-a trimis cererea în această noapte.`);
+    await checkNightDone(game);
+    return;
+  }
+
+  // ===== SEBASTIAN: sabota =====
+  if (player.role === R.SEBASTIAN) {
+    const upper = text.toUpperCase();
+    if (upper.startsWith('SABOTA')) {
+      const targetName = text.slice(6).trim();
+      const target = [...game.players.values()].find(p =>
+        p.alive && p.name.toLowerCase() === targetName.toLowerCase() && !isMafia(p.role)
+      );
+      if (!target) { await pm(userId, '⚠️ Jucătorul nu a fost găsit!'); return; }
+      game.nightKillVotes.set(`seb_sabota_${userId}`, target.userId);
+      await pm(userId, `✅ Vei sabota: <b>${target.name}</b>. Dacă Criticul vine la el, nu va primi răspuns.`);
+      return;
+    }
+  }
+});
+
+// ===== CHECK NIGHT DONE =====
 async function checkNightDone(game) {
-  const activePlayers = getAlivePlayers(game).filter(p =>
-    p.role !== ROLES.LOCUITOR && p.role !== ROLES.AVOCAT
+  if (game.phase !== 'night') return;
+  const active = alivePlayers(game).filter(p =>
+    p.role !== R.LOCUITOR && p.role !== R.AVOCAT
   );
-  const allDone = activePlayers.every(p => game.nightDone.has(p.userId));
+  const allDone = active.every(p => game.nightDone.has(p.userId));
   if (allDone) {
     clearTimeout(game.nightTimer);
     await resolveNight(game);
   }
 }
 
-// ===== MESAJE PRIVATE IN TIMPUL NOPTII =====
-bot.on('message', async (msg) => {
-  if (!msg.text || msg.chat.type !== 'private') return;
-  const userId = msg.from.id;
-  const groupId = playerGame.get(userId);
-  if (!groupId) return;
-  const game = games.get(groupId);
-  if (!game) return;
-
-  const player = game.players.get(userId);
-  const text = msg.text.trim();
-
-  // Comenzile sunt tratate separat
-  if (text.startsWith('/')) return;
-
-  // ===== CRITIC: trimite intrebarea =====
-  if (game.phase === 'night' && player?.role === ROLES.CRITIC && !game.nightDone.has(userId)) {
-    const targetId = game.nightActions.get(`critic_target_${userId}`);
-    if (!targetId) {
-      await sendPrivate(userId, '⚠️ Selectează mai întâi un jucător din mesajul de mai sus!');
-      return;
-    }
-    // Format: INTREBARE | DA sau INTREBARE | NU
-    const parts = text.split('|').map(s => s.trim());
-    if (parts.length !== 2 || !['DA', 'NU'].includes(parts[1].toUpperCase())) {
-      await sendPrivate(userId, '⚠️ Format greșit! Folosește: <code>Întrebarea ta | DA</code> sau <code>Întrebarea ta | NU</code>');
-      return;
-    }
-    const question = parts[0];
-    const correctAnswer = parts[1].toUpperCase();
-    game.criticQuestion = { question, correctAnswer, targetId, askedBy: userId };
-    game.nightDone.add(userId);
-
-    // Trimite intrebarea catre target
-    const target = game.players.get(targetId);
-    await sendPrivate(targetId,
-      `📝 <b>Ai primit o întrebare de la Criticul LL!</b>\n\n` +
-      `<b>"${question}"</b>\n\n` +
-      `Răspunde cu <b>DA</b> sau <b>NU</b> (trimite exact cuvântul).`
-    );
-    await sendPrivate(userId, `✅ Întrebarea a fost trimisă lui <b>${target?.name}</b>!`);
-    await sendGroup(game.groupId, `📝 Criticul LL a depus întrebarea.`);
-    await checkNightDone(game);
-    return;
-  }
-
-  // ===== RASPUNS LA INTREBAREA CRITICULUI =====
-  if (game.phase === 'night' && game.criticQuestion && game.criticQuestion.targetId === userId && !game.criticAnswered) {
-    const answer = text.trim().toUpperCase();
-    if (!['DA', 'NU'].includes(answer)) {
-      await sendPrivate(userId, '⚠️ Răspunde doar cu <b>DA</b> sau <b>NU</b>!');
-      return;
-    }
-    game.criticAnswered = true;
-    processCriticAnswer(game, userId, answer);
-    await sendPrivate(userId, `✅ Ai răspuns: <b>${answer}</b>. Răspunsul tău a fost trimis.`);
-    return;
-  }
-
-  // ===== EXECUTOR: trimite cererea =====
-  if (game.phase === 'night' && player?.role === ROLES.EXECUTOR && !game.executorRequest) {
-    if (text.toUpperCase().startsWith('EXECUT |') || text.toUpperCase().startsWith('EXECUT|')) {
-      const targetId = game.nightActions.get(`executor_target_${userId}`);
-      if (!targetId) {
-        await sendPrivate(userId, '⚠️ Selectează mai întâi persoana din mesajul de mai sus!');
-        return;
-      }
-      const argument = text.split('|').slice(1).join('|').trim();
-      const target = game.players.get(targetId);
-      if (!target || !target.alive) { await sendPrivate(userId, '⚠️ Jucătorul nu mai e activ!'); return; }
-      if (target.role === ROLES.AVOCAT) { await sendPrivate(userId, '⚠️ Nu poți elimina un Avocat!'); return; }
-
-      game.executorRequest = { targetId, argument, requesterId: userId };
-
-      // Trimite cererea la Critic si Moderator
-      const critic = Array.from(game.players.values()).find(p => p.role === ROLES.CRITIC && p.alive);
-      const notifText = `⚔️ <b>Cerere Executor LL</b>\n\nCerere de eliminare pentru: <b>${target.name}</b>\n\n<i>"${argument}"</i>`;
-      const keyboard = { inline_keyboard: [[
-        { text: '✅ Accept', callback_data: 'executor_accept' },
-        { text: '❌ Refuz', callback_data: 'executor_reject' }
-      ]]};
-
-      if (critic) await sendPrivate(critic.userId, notifText, { reply_markup: keyboard });
-      await sendPrivate(game.moderatorId, notifText, { reply_markup: keyboard });
-      await sendPrivate(userId, '✅ Cererea a fost trimisă Criticului și Moderatorului!');
-      await sendGroup(game.groupId, `⚔️ Executorul LL și-a trimis cererea în această noapte.`);
-      return;
-    }
-  }
-
-  // ===== CHAT MAFIA (privat -> retransmis echipei) =====
-  if (game.phase === 'night' && player && isMafia(player.role)) {
-    const team = getMafiaTeam(game);
-    for (const teammate of team) {
-      if (teammate.userId !== userId && teammate.alive) {
-        await sendPrivate(teammate.userId,
-          `🔫 <b>${player.name}:</b> ${text}`
-        );
-      }
-    }
-    return;
-  }
-});
-
-// ===== CRITIC ANSWER PROCESSING =====
-function processCriticAnswer(game, targetId, answer) {
-  if (!game.criticQuestion) return;
-  const correct = answer === game.criticQuestion.correctAnswer;
-  let finalResult = correct;
-
-  // Fisc override
-  if (game.fiscTargetId === targetId) finalResult = false;
-  // Doctor protection
-  if (game.nightActions.get('doctor_saved') === targetId) finalResult = true;
-
-  const criticId = game.criticQuestion.askedBy;
-  game.criticColors.set(targetId, finalResult ? 'green' : 'red');
-
-  // Notifica criticul
-  const target = game.players.get(targetId);
-  const color = finalResult ? '🟢 CORECT' : '🔴 GREȘIT';
-  sendPrivate(criticId,
-    `📝 <b>${target?.name}</b> a răspuns: ${color}`
-  );
-}
-
 // ===== RESOLVE NIGHT =====
 async function resolveNight(game) {
-  clearTimeout(game.nightTimer);
   if (game.phase !== 'night') return;
+  game.phase = 'resolving';
+  clearTimeout(game.nightTimer);
 
-  const killedThisNight = new Set();
+  await deletePhaseNotifs(game);
+  await unmuteAll(game);
 
-  // Doctor save
-  const doctorSavedId = game.nightActions.get('doctor_saved');
+  const killedSet = new Set();
 
-  // Fisc mute
-  if (game.fiscTargetId) game.mutedThisDay.add(game.fiscTargetId);
+  // Fisc
+  if (game.fiscTarget) game.mutedToday.add(game.fiscTarget);
 
-  // Mafia kill (majority vote)
-  const killVotes = new Map();
-  game.nightActions.forEach((val, key) => {
-    if (key.startsWith('mafia_kill_')) killVotes.set(val, (killVotes.get(val) || 0) + 1);
+  // Mafia kill (majority)
+  const killCount = new Map();
+  game.nightKillVotes.forEach(targetId => {
+    killCount.set(targetId, (killCount.get(targetId) || 0) + 1);
   });
-  let mafiaKillTarget = null, maxKV = 0;
-  killVotes.forEach((v, tid) => { if (v > maxKV) { maxKV = v; mafiaKillTarget = tid; } });
+  let mafiaKillId = null, maxKV = 0;
+  killCount.forEach((v, id) => { if (v > maxKV) { maxKV = v; mafiaKillId = id; } });
 
-  // Don takes blame for boschetar
-  const don = getMafiaTeam(game).find(p => p.role === ROLES.DON && p.alive);
+  // Don boschetar
+  const don = mafiaPlayers(game).find(p => p.role === R.DON && p.alive);
 
-  // Boschetar result
+  // Boschetar
   if (game.boschetarVisit) {
-    const { vagrantId, visitedId } = game.boschetarVisit;
-    const vagrant = game.players.get(vagrantId);
+    const { fromId, targetId } = game.boschetarVisit;
+    const vagrant = game.players.get(fromId);
     if (vagrant && vagrant.alive) {
-      if (mafiaKillTarget === visitedId) {
-        const visitorName = don ? don.name : 'Mafia';
-        const visitorRole = don ? ROLE_INFO[don.role].short : 'Mafiot';
-        await sendPrivate(vagrantId,
-          `📚 <b>Boschetar LL</b>\n\n<b>${don?.name || 'Cineva'}</b> (${visitorRole}) a venit la persoana pe care ai vizitat-o!`
-        );
-        // Update group message
-        const msgId = game.nightActionMsgIds.get(vagrantId);
+      if (mafiaKillId === targetId) {
+        const donName = don ? don.name : 'un mafiot';
+        await pm(fromId, `📚 <b>Boschetar LL</b>\n\n${donName} (${don ? RI[don.role].short : 'Mafiot'}) a venit la persoana pe care ai vizitat-o!`);
       } else {
-        await sendPrivate(vagrantId,
-          `📚 <b>Boschetar LL</b>\n\nNimeni nu a venit la persoana vizitată. Ai venit cu o carte acasă.`
-        );
+        await pm(fromId, `📚 <b>Boschetar LL</b>\n\nNimeni nu a venit. Ai venit cu o carte acasă.`);
       }
     }
   }
 
-  // Executor kill
+  // Executor
   let executorKilled = null;
-  if (game.executorRequest && game.executorAccepted) {
-    const { targetId } = game.executorRequest;
-    const target = game.players.get(targetId);
-    if (target && target.alive && targetId !== doctorSavedId && target.role !== ROLES.AVOCAT) {
-      target.alive = false;
-      killedThisNight.add(targetId);
-      executorKilled = target;
+  if (game.executorReq && game.executorAccepted) {
+    const { targetId } = game.executorReq;
+    const t = game.players.get(targetId);
+    if (t && t.alive && targetId !== game.doctorSave && t.role !== R.AVOCAT) {
+      t.alive = false;
+      killedSet.add(targetId);
+      executorKilled = t;
     }
   }
 
   // Mafia kill
   let mafiaKilled = null;
-  if (mafiaKillTarget && mafiaKillTarget !== doctorSavedId && !killedThisNight.has(mafiaKillTarget)) {
-    const target = game.players.get(mafiaKillTarget);
-    if (target && target.alive && target.role !== ROLES.AVOCAT) {
-      target.alive = false;
-      killedThisNight.add(mafiaKillTarget);
-      mafiaKilled = target;
+  if (mafiaKillId && mafiaKillId !== game.doctorSave && !killedSet.has(mafiaKillId)) {
+    const t = game.players.get(mafiaKillId);
+    if (t && t.alive && t.role !== R.AVOCAT) {
+      t.alive = false;
+      killedSet.add(mafiaKillId);
+      mafiaKilled = t;
     }
   }
 
-  // Notificare privata pentru fiecare jucator
-  for (const player of game.players.values()) {
-    let personalMsg = `🌅 <b>Dimineața Zilei ${game.dayNumber + 1}</b>\n\n`;
-
-    if (mafiaKilled && mafiaKilled.userId === player.userId) {
-      personalMsg += `💀 Ai fost eliminat de Mafia Literară în cursul nopții.`;
-    } else if (executorKilled && executorKilled.userId === player.userId) {
-      personalMsg += `💀 Ai fost executat de Executorul LL în cursul nopții.`;
-    } else if (doctorSavedId === player.userId && mafiaKillTarget === player.userId) {
-      personalMsg += `💊 Cineva a încercat să te elimine, dar Doctorul LL te-a salvat!`;
-    } else if (player.role === ROLES.CRITIC && game.criticQuestion) {
-      const target = game.players.get(game.criticQuestion.targetId);
-      const color = game.criticColors.get(game.criticQuestion.targetId);
-      personalMsg += `📝 Ai primit răspuns de la <b>${target?.name}</b>: ${color === 'green' ? '🟢 CORECT' : '🔴 GREȘIT'}`;
+  // Mesaje private personale
+  for (const p of game.players.values()) {
+    let msg = `🌅 <b>Dimineața Zilei ${game.dayNumber + 1}</b>\n\n`;
+    if (mafiaKilled?.userId === p.userId) {
+      msg += `💀 Ai fost împușcat de Mafia Literară în cursul nopții.`;
+    } else if (executorKilled?.userId === p.userId) {
+      msg += `💀 Ai fost executat de Executorul LL în cursul nopții.`;
+    } else if (game.doctorSave === p.userId && mafiaKillId === p.userId) {
+      msg += `💊 Ai fost atacat, dar Doctorul LL te-a salvat!`;
+    } else if (mafiaKilled) {
+      msg += `🔫 <b>${mafiaKilled.name}</b> a fost împușcat de Mafia Literară.`;
+    } else if (executorKilled) {
+      msg += `⚔️ <b>${executorKilled.name}</b> a fost executat de Executorul LL.`;
     } else {
-      personalMsg += mafiaKilled
-        ? `<b>${mafiaKilled.name}</b> a fost eliminat în cursul nopții.`
-        : executorKilled
-        ? `<b>${executorKilled.name}</b> a fost executat în cursul nopții.`
-        : `Noaptea a trecut liniștit. Nimeni nu a fost eliminat.`;
+      msg += `🌙 Noaptea a trecut liniștit. Nimeni nu a fost eliminat.`;
     }
-
-    await sendPrivate(player.userId, personalMsg);
+    await pm(p.userId, msg);
+    await sleep(100);
   }
 
   game.dayNumber++;
   game.phase = 'day';
 
-  // Unmute all
-  await unmuteAll(game);
-
-  // Build group message
+  // Mesaj grup
   let groupMsg = '';
+  if (mafiaKilled) groupMsg += `💀 <b>${mafiaKilled.name}</b> (${RI[mafiaKilled.role]?.short}) a fost împușcat de Mafia Literară.\n`;
+  if (executorKilled) groupMsg += `⚔️ <b>${executorKilled.name}</b> (${RI[executorKilled.role]?.short}) a fost executat de Executorul LL.\n`;
+  if (!mafiaKilled && !executorKilled) groupMsg += `🌙 Noaptea a trecut liniștit. Nimeni nu a fost eliminat.\n`;
+  if (game.doctorSave === mafiaKillId) groupMsg += `💊 Doctorul LL a salvat pe cineva!\n`;
+  groupMsg += '\n' + playerListMsg(game, `☀️ <b>ZIUA ${game.dayNumber}</b>\n💬 Discutați și votați!`);
+  await gm(game.groupId, groupMsg);
 
-  if (mafiaKilled) {
-    groupMsg += `💀 <b>${mafiaKilled.name}</b> (${ROLE_INFO[mafiaKilled.role]?.short}) a fost împușcat de Mafia Literară.\n`;
-  }
-  if (executorKilled) {
-    groupMsg += `⚔️ <b>${executorKilled.name}</b> (${ROLE_INFO[executorKilled.role]?.short}) a fost executat de Executorul LL.\n`;
-  }
-  if (!mafiaKilled && !executorKilled) {
-    groupMsg += `🌙 Noaptea a trecut liniștit. Nimeni nu a fost eliminat.\n`;
-  }
-  if (doctorSavedId && mafiaKillTarget === doctorSavedId) {
-    groupMsg += `💊 Doctorul LL a salvat pe cineva!\n`;
-  }
-
-  groupMsg += '\n' + buildPlayerListMsg(game, `☀️ <b>Ziua ${game.dayNumber}</b>`);
-
-  await sendGroup(game.groupId, groupMsg);
-
-  // Check win
   const winner = checkWin(game);
   if (winner) { await endGame(game, winner); return; }
 
-  // Start day voting after 30s
-  setTimeout(() => startDayVote(game), 30000);
+  // Incepe votul dupa 30s
+  setTimeout(() => startVote1(game), 30_000);
 }
 
-// ===== DAY VOTE PHASE 1 =====
-async function startDayVote(game) {
+// ===== VOT ETAPA 1 =====
+async function startVote1(game) {
   if (game.phase !== 'day') return;
-
   game.votes = new Map();
-  game.voteMessageIds = new Map();
 
-  await sendGroup(game.groupId,
-    `🗳 <b>Votul a început! (Etapa I)</b>\n\nVerificați mesajele private pentru a vota.\nToți trebuie să voteze sau să dea skip.`
+  await gm(game.groupId,
+    `⚖️ <b>VOTUL ZILEI ${game.dayNumber} — ETAPA I</b>\n` +
+    `─────────────────────\n` +
+    `Verificați mesajele private pentru a vota!\n\n` +
+    `📬 <a href="${BOT_LINK}">Deschide chat cu botul</a>`
   );
 
-  // Trimite keyboard de vot fiecarui jucator eligibil
-  const eligible = getAliveNonAvocat(game).filter(p => !game.mutedThisDay.has(p.userId));
-  const targets = getAliveNonAvocat(game);
+  const eligible = aliveNonAvocat(game).filter(p => !game.mutedToday.has(p.userId));
+  const targets = aliveNonAvocat(game);
 
   for (const voter of eligible) {
     const buttons = targets
       .filter(p => p.userId !== voter.userId)
       .map(p => {
-        const color = voter.role === ROLES.CRITIC && game.criticColors.get(p.userId)
-          ? (game.criticColors.get(p.userId) === 'green' ? '🟢 ' : '🔴 ') : '';
-        return [{ text: `${color}${p.name}`, callback_data: `vote1_${p.userId}` }];
+        const colorTag = voter.role === R.CRITIC && game.criticQ?.toId === p.userId
+          ? (game.criticQ.answered ? '💬 ' : '') : '';
+        return [{ text: `${colorTag}${p.name}`, callback_data: `v1:${p.userId}` }];
       });
-    buttons.push([{ text: '⏭ Skip', callback_data: 'vote1_skip' }]);
+    buttons.push([{ text: '⏭ Skip', callback_data: 'v1:skip' }]);
+    buttons.push([{ text: '💬 Deschide bot', url: BOT_LINK }]);
 
-    const m = await sendPrivate(voter.userId,
-      `🗳 <b>Votează pentru eliminare — Ziua ${game.dayNumber}</b>\n\nAlege o persoană sau Skip:`,
+    const m = await pm(voter.userId,
+      `🗳️ <b>Votează — Ziua ${game.dayNumber}</b>\n\nAlege sau dă Skip:`,
       { reply_markup: { inline_keyboard: buttons } }
     );
-    if (m) game.voteMessageIds.set(voter.userId, m.message_id);
+    if (m) game.phaseNotifMsgs.push({ chatId: voter.userId, messageId: m.message_id });
+    await sleep(100);
   }
 
-  // Moderatorul poate forta votul
-  await sendPrivate(game.moderatorId,
-    `👑 <b>Moderator</b> — Scrie /endvote în grup pentru a forța finalul votului.`
-  );
+  // Moderator poate forta
+  await pm(game.moderatorId, `👑 Scrie /endvote în grup pentru a forța finalul votului.`);
 }
 
-// /endvote — moderator forteaza finalul votului
-bot.onText(/\/endvote/, async (msg) => {
-  const userId = msg.from.id;
-  const groupId = msg.chat.id;
-  const game = games.get(groupId);
-  if (!game || userId !== game.moderatorId || game.phase !== 'day') return;
-  await resolveFirstVote(game);
-});
-
-// ===== RESOLVE VOTE 1 =====
-async function resolveFirstVote(game) {
+async function resolveVote1(game) {
   if (game.phase !== 'day') return;
+  await deletePhaseNotifs(game);
 
-  const voteCounts = new Map();
+  const counts = new Map();
   game.votes.forEach((targetId, voterId) => {
-    if (targetId === 'skip') return;
-    if (game.mutedThisDay.has(voterId)) return;
-    voteCounts.set(targetId, (voteCounts.get(targetId) || 0) + 1);
+    if (targetId === 'skip' || game.mutedToday.has(voterId)) return;
+    counts.set(targetId, (counts.get(targetId) || 0) + 1);
   });
 
   let topId = null, maxV = 0, tied = false;
-  voteCounts.forEach((count, targetId) => {
-    if (count > maxV) { maxV = count; topId = targetId; tied = false; }
-    else if (count === maxV) tied = true;
+  counts.forEach((c, id) => {
+    if (c > maxV) { maxV = c; topId = id; tied = false; }
+    else if (c === maxV) tied = true;
   });
   if (tied) topId = null;
 
   if (!topId) {
-    await sendGroup(game.groupId, `⚖️ <b>Vot egal sau toți au dat skip!</b> Nimeni nu e acuzat. Trecând la noapte...`);
+    await gm(game.groupId, `⚖️ Vot egal sau toți au dat skip. Trecând la noapte...`);
     setTimeout(() => startNight(game), 5000);
     return;
   }
 
   const accused = game.players.get(topId);
-  game.defendingId = topId;
+  game.defendId = topId;
   game.phase = 'judecata';
   game.judgeVotes = new Map();
   game.advocateId = null;
 
-  await sendGroup(game.groupId,
-    `⚖️ <b>Judecată — Etapa II</b>\n\n` +
-    `<b>${accused?.name}</b> este acuzat cu ${maxV} vot(uri)!\n\n` +
-    `Avocații pot prelua apărarea. Primul care apasă câștigă cuvântul.`
+  await gm(game.groupId,
+    `⚖️ <b>JUDECATĂ — ETAPA II</b>\n` +
+    `─────────────────────\n` +
+    `🪑 <b>${accused?.name}</b> este acuzat cu <b>${maxV}</b> vot(uri)!\n\n` +
+    `Avocații verifică mesajele private.\n` +
+    `📬 <a href="${BOT_LINK}">Deschide chat cu botul</a>`
   );
 
   // Notifica avocatii
-  const avocati = Array.from(game.players.values()).filter(p => p.role === ROLES.AVOCAT && p.alive);
+  const avocati = [...game.players.values()].filter(p => p.role === R.AVOCAT && p.alive);
   for (const av of avocati) {
     const blocked = game.advocateBlocked.get(av.userId) || 0;
     if (blocked > 0) {
-      await sendPrivate(av.userId, `⚖️ Ești blocat ${blocked} rundă(e) de la apărare.`);
+      await pm(av.userId, `⚖️ Ești blocat ${blocked} rundă(e) de la apărare.`);
+      if (blocked > 0) game.advocateBlocked.set(av.userId, blocked - 1);
     } else {
-      const m = await sendPrivate(av.userId,
-        `⚖️ <b>${accused?.name}</b> este acuzat! Vrei să preiei apărarea?`,
-        { reply_markup: { inline_keyboard: [[{ text: '⚖️ Apăr eu!', callback_data: 'avocat_apara' }]] } }
+      const m = await pm(av.userId,
+        `⚖️ <b>${accused?.name}</b> este acuzat!\nVrei să preiei apărarea? (2:30 min)`,
+        { reply_markup: { inline_keyboard: [
+          [{ text: '⚖️ Apăr eu!', callback_data: 'avocat_apara' }],
+          [{ text: '💬 Deschide bot', url: BOT_LINK }]
+        ]}}
       );
+      if (m) game.phaseNotifMsgs.push({ chatId: av.userId, messageId: m.message_id });
     }
+  }
+
+  // Daca nu sunt avocati disponibili, trecem direct la vot
+  if (avocati.filter(p => !(game.advocateBlocked.get(p.userId) > 0)).length === 0) {
+    await startJudgeVote(game);
   }
 }
 
-// ===== JUDGE VOTE =====
+// ===== VOT JUDECATA =====
 async function startJudgeVote(game) {
   if (game.phase !== 'judecata') return;
+  await deletePhaseNotifs(game);
 
+  const accused = game.players.get(game.defendId);
   game.judgeVotes = new Map();
-  game.voteMessageIds = new Map();
 
-  const accused = game.players.get(game.defendingId);
-  await sendGroup(game.groupId,
-    `🗳 <b>Votul Final</b>\n\nVerificați mesajele private!\n` +
-    `👎 <b>Like</b> = Elimină, 👍 <b>Dislike</b> = Iartă\n\n` +
-    `⚠️ Criticul LL valorează 4 voturi, Moderatorul 3.`
+  await gm(game.groupId,
+    `⚖️ <b>VOT FINAL: ${accused?.name}</b>\n` +
+    `─────────────────────\n` +
+    `👎 <b>Like</b> = Elimină din joc\n` +
+    `👍 <b>Dislike</b> = Iartă și continuă\n\n` +
+    `⚠️ Critic LL = 4 voturi | Moderator = 3 voturi\n` +
+    `📬 <a href="${BOT_LINK}">Deschide chat cu botul</a>`
   );
 
   const eligible = [
-    ...getAliveNonAvocat(game),
-    { userId: game.moderatorId, name: 'Moderator', role: null }
+    ...aliveNonAvocat(game),
+    { userId: game.moderatorId, name: 'Moderator' }
   ];
 
   for (const voter of eligible) {
-    const m = await sendPrivate(voter.userId,
-      `⚖️ <b>Judecată finală: ${accused?.name}</b>\n\nVotul tău:`,
-      { reply_markup: { inline_keyboard: [[
-        { text: '👎 Elimină', callback_data: 'judge_like' },
-        { text: '👍 Iartă', callback_data: 'judge_dislike' }
-      ]]} }
+    const m = await pm(voter.userId,
+      `⚖️ <b>Judecată: ${accused?.name}</b>\n\nVotul tău:`,
+      { reply_markup: { inline_keyboard: [
+        [{ text: '👎 Elimină', callback_data: 'jv_like' }, { text: '👍 Iartă', callback_data: 'jv_dislike' }],
+        [{ text: '💬 Deschide bot', url: BOT_LINK }]
+      ]}}
     );
-    if (m) game.voteMessageIds.set(voter.userId, m.message_id);
+    if (m) game.phaseNotifMsgs.push({ chatId: voter.userId, messageId: m.message_id });
+    await sleep(100);
   }
 
-  // Timer
-  game.judgeTimer = setTimeout(async () => {
-    await resolveJudgeVote(game);
-  }, 60000);
+  game.judgeTimer = setTimeout(() => resolveJudge(game), 90_000);
 }
 
-async function resolveJudgeVote(game) {
+async function resolveJudge(game) {
   clearTimeout(game.judgeTimer);
   if (game.phase !== 'judecata') return;
+  await deletePhaseNotifs(game);
 
   let likes = 0, dislikes = 0;
-  game.judgeVotes.forEach((vote, voterId) => {
-    const voter = game.players.get(voterId);
-    let weight = 1;
-    if (voter?.role === ROLES.CRITIC) weight = 4;
-    if (voterId === game.moderatorId) weight = 3;
-    if (vote === 'like') likes += weight;
-    else dislikes += weight;
+  game.judgeVotes.forEach((v, uid) => {
+    const p = game.players.get(uid);
+    let w = 1;
+    if (p?.role === R.CRITIC) w = 4;
+    if (uid === game.moderatorId) w = 3;
+    if (v === 'like') likes += w; else dislikes += w;
   });
 
-  const total = likes + dislikes;
   const eliminated = likes > dislikes;
+  const total = likes + dislikes;
 
-  // Update advocate rating
+  // Rating avocat
   if (game.advocateId) {
     const ratio = total > 0 ? dislikes / total : 0;
-    const points = +(ratio * 10).toFixed(2);
-    const current = game.advocateRating.get(game.advocateId) || 0;
-    game.advocateRating.set(game.advocateId, current + points);
+    const pts = +(ratio * 10).toFixed(2);
+    game.advocateRatings.set(game.advocateId, (game.advocateRatings.get(game.advocateId) || 0) + pts);
     if (ratio < 0.1) game.advocateBlocked.set(game.advocateId, 2);
     else if (ratio < 0.4) game.advocateBlocked.set(game.advocateId, 1);
   }
 
-  const accused = game.players.get(game.defendingId);
+  const accused = game.players.get(game.defendId);
 
   if (eliminated && accused) {
     accused.alive = false;
-    // Ultimul cuvant
-    await sendGroup(game.groupId,
-      `📜 <b>${accused.name}</b> a fost eliminat! (${likes} elimină vs ${dislikes} iartă)\n\n` +
-      `<b>${accused.name}</b> are 1 minut pentru ultimul cuvânt...`
+    await gm(game.groupId,
+      `💀 <b>${accused.name}</b> a fost eliminat!\n` +
+      `─────────────────────\n` +
+      `📊 ${likes} elimină vs ${dislikes} iartă\n\n` +
+      `📜 <b>${accused.name}</b> are <b>1 minut</b> pentru ultimul cuvânt...\n` +
+      `📬 <a href="${BOT_LINK}">Deschide chat cu botul</a>`
     );
-    await sendPrivate(accused.userId,
-      `📜 <b>Ultimul cuvânt</b>\n\nAi fost eliminat. Ai 1 minut să trimiți un mesaj final care va fi publicat în grup.\n` +
-      `Scrie mesajul acum în privat.`
+    await pm(accused.userId,
+      `📜 <b>Ultimul cuvânt</b>\n\nAi 1 minut să trimiți un mesaj final care va fi publicat în grup.\nScrie acum:`
     );
-    // Asculta ultimul cuvant
-    game.lastWordUserId = accused.userId;
+    game.lastWordId = accused.userId;
     game.lastWordTimer = setTimeout(async () => {
-      game.lastWordUserId = null;
-      await sendGroup(game.groupId, `⏰ Timpul pentru ultimul cuvânt s-a terminat.`);
-      await afterElimination(game, accused);
-    }, LAST_WORD_DURATION);
+      game.lastWordId = null;
+      await gm(game.groupId, `⏰ Timpul pentru ultimul cuvânt s-a terminat.`);
+      await afterElimination(game);
+    }, LAST_WORD_DUR);
   } else {
-    await sendGroup(game.groupId,
-      `✅ <b>${accused?.name}</b> a fost iertat! (${likes} elimină vs ${dislikes} iartă)\n\nTrecând la noapte...`
+    await gm(game.groupId,
+      `✅ <b>${accused?.name}</b> a fost iertat!\n` +
+      `─────────────────────\n` +
+      `📊 ${likes} elimină vs ${dislikes} iartă\n\n` +
+      `🌙 Trecând la noapte...`
     );
     game.phase = 'day';
-    game.defendingId = null;
-    game.mutedThisDay.clear();
+    game.mutedToday.clear();
     setTimeout(() => startNight(game), 5000);
   }
 }
 
-// Ascultam ultimul cuvant
-bot.on('message', async (msg) => {
-  if (!msg.text || msg.chat.type !== 'private') return;
-  const userId = msg.from.id;
-  const groupId = playerGame.get(userId);
-  if (!groupId) return;
-  const game = games.get(groupId);
-  if (!game || game.lastWordUserId !== userId) return;
-  if (msg.text.startsWith('/')) return;
-
-  clearTimeout(game.lastWordTimer);
-  game.lastWordUserId = null;
-
-  const player = game.players.get(userId);
-  await sendGroup(game.groupId,
-    `📜 <b>Ultimul cuvânt al lui ${player?.name}:</b>\n\n"${msg.text}"`
-  );
-
-  const accused = game.players.get(game.defendingId);
-  await afterElimination(game, accused || player);
-});
-
-async function afterElimination(game, eliminated) {
+async function afterElimination(game) {
   game.phase = 'day';
-  game.defendingId = null;
-  game.mutedThisDay.clear();
+  game.mutedToday.clear();
 
   const winner = checkWin(game);
   if (winner) { await endGame(game, winner); return; }
 
-  await sendGroup(game.groupId,
-    `🌙 Trecând la noapte...\n\n` + buildPlayerListMsg(game, `📊 <b>Situația actuală</b>`)
-  );
+  await gm(game.groupId, playerListMsg(game, `📊 <b>Situația după eliminare</b>`) + '\n\nTrecând la noapte...');
   setTimeout(() => startNight(game), 5000);
 }
 
@@ -1338,68 +1287,41 @@ async function endGame(game, winner) {
   game.phase = 'ended';
   clearTimeout(game.nightTimer);
   clearTimeout(game.judgeTimer);
-
+  clearTimeout(game.lastWordTimer);
   await unmuteAll(game);
-
-  const allPlayers = Array.from(game.players.values());
+  await deletePhaseNotifs(game);
 
   let msg = winner === 'mafia'
-    ? `🔫 <b>MAFIA LITERARĂ A CÂȘTIGAT!</b>\n\n`
-    : `📚 <b>CETĂȚENII AU CÂȘTIGAT!</b>\n\n`;
-
+    ? `🔫 <b>MAFIA LITERARĂ A CÂȘTIGAT!</b>\n`
+    : `📚 <b>CETĂȚENII AU CÂȘTIGAT!</b>\n`;
+  msg += `═══════════════════════\n\n`;
   msg += `🎭 <b>Rolurile tuturor:</b>\n`;
-  allPlayers.forEach(p => {
-    const ri = ROLE_INFO[p.role];
-    const status = p.alive ? '✅' : '💀';
-    msg += `${status} ${p.name} — ${ri?.icon} ${ri?.short}\n`;
+  [...game.players.values()].forEach(p => {
+    const ri = RI[p.role];
+    msg += `${p.alive ? '✅' : '💀'} ${p.name} — ${ri?.icon} ${ri?.short}\n`;
   });
 
-  // Cel mai bun avocat
-  let bestAvocat = null, bestRating = -1;
-  game.advocateRating.forEach((rating, userId) => {
-    if (rating > bestRating) { bestRating = rating; bestAvocat = userId; }
+  let bestAv = null, bestRating = -1;
+  game.advocateRatings.forEach((r, uid) => {
+    if (r > bestRating) { bestRating = r; bestAv = uid; }
   });
-  if (bestAvocat) {
-    const av = game.players.get(bestAvocat);
+  if (bestAv) {
+    const av = game.players.get(bestAv);
     msg += `\n⭐ <b>Cel mai bun Avocat LL: ${av?.name}</b> (${bestRating.toFixed(2)} puncte)`;
   }
 
-  await sendGroup(game.groupId, msg);
-
-  // Cleanup
-  allPlayers.forEach(p => playerGame.delete(p.userId));
+  await gm(game.groupId, msg);
+  game.players.forEach(p => userGroup.delete(p.userId));
   games.delete(game.groupId);
 }
 
-// ===== COMENZI MODERATOR =====
-bot.onText(/\/endvote/, async (msg) => {
-  const userId = msg.from.id;
-  const groupId = msg.chat.id;
-  const game = games.get(groupId);
-  if (!game || userId !== game.moderatorId) return;
-  if (game.phase === 'day') await resolveFirstVote(game);
-  else if (game.phase === 'judecata') await resolveJudgeVote(game);
-});
+// ===== ERROR HANDLER =====
+bot.on('polling_error', err => console.error('Polling error:', err.message));
+bot.on('error', err => console.error('Bot error:', err.message));
 
-bot.onText(/\/endjudge/, async (msg) => {
-  const userId = msg.from.id;
-  const groupId = msg.chat.id;
-  const game = games.get(groupId);
-  if (!game || userId !== game.moderatorId || game.phase !== 'judecata') return;
-  await startJudgeVote(game);
-});
-
-// Error handler
-bot.on('polling_error', (err) => {
-  console.error('Polling error:', err.message);
-});
-
-console.log('🎭 Mafia Literară Bot pornit!');
-console.log('Comenzi disponibile:');
-console.log('  /join - Înregistrare în grup');
-console.log('  /startgame - Pornire joc (moderator)');
-console.log('  /players - Lista jucători');
-console.log('  /endnight - Termina noaptea forțat (moderator)');
-console.log('  /endvote - Termina votul forțat (moderator)');
-console.log('  /endjudge - Termina judecata forțat (moderator)');
-console.log('  /resetgame - Reset joc (moderator)');
+// ===== SYNTAX CHECK =====
+;(async () => {
+  const me = await bot.getMe();
+  console.log(`🎭 Mafia Literară Bot pornit: @${me.username}`);
+  console.log(`Comenzi: /startgame /join /players /skip /endnight /endvote /endjudge /stop`);
+})();
